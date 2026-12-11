@@ -1,0 +1,2 @@
+-r requirements.txt
+pyttsx3>=2.90

@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: biovision-ai-2
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.port $PORT --server.address 0.0.0.0
+    healthCheckPath: /_stcore/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: BIOVISION_ENABLE_HISTORY
+        value: "false"
+      - key: PYTHON_VERSION
+        value: 3.12.8
