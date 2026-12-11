@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Generator
 
 import jwt
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -160,7 +160,7 @@ def health():
 
 @app.post("/auth/register")
 @limiter.limit("5/hour")
-def register(request, body: RegisterBody, db: Session = Depends(db_session)):
+def register(request: Request, body: RegisterBody, db: Session = Depends(db_session)):
     email = body.email.lower().strip()
     if db.scalar(select(User).where(User.email == email)):
         raise HTTPException(409, "An account with this email already exists.")
@@ -170,7 +170,7 @@ def register(request, body: RegisterBody, db: Session = Depends(db_session)):
 
 @app.post("/auth/login")
 @limiter.limit("10/minute")
-def login(request, body: LoginBody, db: Session = Depends(db_session)):
+def login(request: Request, body: LoginBody, db: Session = Depends(db_session)):
     user = db.scalar(select(User).where(User.email == body.email.lower().strip()))
     if not user or not password_hash.verify(body.password, user.password_hash):
         raise HTTPException(401, "Email or password is incorrect.")
@@ -182,7 +182,7 @@ def me(user: User = Depends(current_user)):
 
 @app.post("/analyses")
 @limiter.limit("8/hour")
-def create_analysis(request, domain: str = Form(...), context: str = Form(""), image: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(db_session)):
+def create_analysis(request: Request, domain: str = Form(...), context: str = Form(""), image: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(db_session)):
     domain = domain.lower().strip()
     if domain not in {"plant","human","animal"}:
         raise HTTPException(400, "Domain must be plant, human, or animal.")
@@ -225,7 +225,7 @@ def delete_analysis(analysis_id: str, user: User = Depends(current_user), db: Se
 
 @app.post("/assistant")
 @limiter.limit("20/hour")
-def assistant(request, body: AssistantBody, user: User = Depends(current_user), db: Session = Depends(db_session)):
+def assistant(request: Request, body: AssistantBody, user: User = Depends(current_user), db: Session = Depends(db_session)):
     if body.domain not in {"plant","human","animal"}: raise HTTPException(400,"Invalid domain.")
     analysis = None
     if body.analysis_id:
