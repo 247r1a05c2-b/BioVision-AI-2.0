@@ -2,7 +2,7 @@ name: BioVision CI
 
 on:
   push:
-    branches: [main, production-hardening]
+    branches: [main, production-hardening, feature/full-saas-platform]
   pull_request:
     branches: [main]
 
@@ -23,3 +23,35 @@ jobs:
           pip install -r requirements.txt
       - name: Run tests
         run: python -m unittest discover -s tests -v
+
+  api-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install API dependencies
+        run: pip install -r requirements-api.txt
+      - name: Compile API and shared modules
+        run: python -m compileall -q api utils
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+      - name: Build frontend
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid
+        run: npm run build
