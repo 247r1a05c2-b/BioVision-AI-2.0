@@ -15,3 +15,15 @@ database/*.jsonl
 reports/*.pdf
 logs/
 *.log
+
+# SaaS platform local data and secrets
+.env.*
+!.env.example
+api/.env
+api/private_uploads/
+biovision_dev.db
+biovision_dev.db-*
+frontend/node_modules/
+frontend/.next/
+frontend/.vercel/
+frontend/.env.local
