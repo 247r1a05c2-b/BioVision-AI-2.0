@@ -2,7 +2,7 @@ name: BioVision CI
 
 on:
   push:
-    branches: [main, production-hardening]
+    branches: [main, production-hardening, feature/full-saas-platform]
   pull_request:
     branches: [main]
 
