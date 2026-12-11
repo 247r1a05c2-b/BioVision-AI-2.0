@@ -10,6 +10,7 @@ from typing import Generator
 
 import jwt
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -22,6 +23,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 
 from utils.vision_rag import analyze_image, ask_assistant
+from utils.report_generator import build_pdf
 
 APP_ENV = os.getenv("APP_ENV", "development").lower()
 DATABASE_URL = os.getenv("DATABASE_URL", "")
@@ -210,6 +212,32 @@ def get_analysis(analysis_id: str, user: User = Depends(current_user), db: Sessi
     row = db.scalar(select(Analysis).where(Analysis.id == analysis_id, Analysis.user_id == user.id))
     if not row: raise HTTPException(404, "Analysis not found.")
     return {"id":row.id,"domain":row.domain,"created_at":row.created_at.isoformat(),"result":__import__("json").loads(row.result_json)}
+
+
+def load_private_image(key: str) -> Image.Image:
+    bucket = os.getenv("S3_BUCKET")
+    if bucket:
+        import boto3
+        obj = boto3.client("s3", region_name=os.getenv("AWS_REGION", "ap-south-1")).get_object(Bucket=bucket, Key=key)
+        raw = obj["Body"].read()
+    else:
+        raw = Path(key).read_bytes()
+    with Image.open(io.BytesIO(raw)) as image:
+        return image.convert("RGB").copy()
+
+@app.get("/analyses/{analysis_id}/report")
+def download_report(analysis_id: str, user: User = Depends(current_user), db: Session = Depends(db_session)):
+    row = db.scalar(select(Analysis).where(Analysis.id == analysis_id, Analysis.user_id == user.id))
+    if not row:
+        raise HTTPException(404, "Analysis not found.")
+    try:
+        image = load_private_image(row.image_key)
+        result = __import__("json").loads(row.result_json)
+        pdf = build_pdf(image, row.domain, result)
+    except Exception:
+        raise HTTPException(500, "The report could not be generated. Try again later.")
+    filename = "BioVision_{}_{}.pdf".format(row.domain, row.id[:8])
+    return StreamingResponse(io.BytesIO(pdf), media_type="application/pdf", headers={"Content-Disposition": 'attachment; filename="{}"'.format(filename)})
 
 @app.delete("/analyses/{analysis_id}", status_code=204)
 def delete_analysis(analysis_id: str, user: User = Depends(current_user), db: Session = Depends(db_session)):
