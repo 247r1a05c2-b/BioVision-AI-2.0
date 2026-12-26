@@ -229,7 +229,7 @@ st.markdown("""
 if page=="Overview":
     st.markdown("### System workflow")
     stages=[
-        ("01","User input","Image, domain, subject and symptoms"),
+        ("01","User input","Domain, species / subject name and image; optional context only if needed"),
         ("02","Preprocessing","Quality checks, orientation, resizing and metadata removal"),
         ("03","Domain routing","Human · Veterinary · Agriculture"),
         ("04","AI analysis","Gemini Vision observations and local RAG"),
@@ -242,17 +242,17 @@ if page=="Overview":
         with cols[i%4]:
             st.markdown(f'<div class="panel"><div class="kicker">{num}</div><div class="panel-title">{title}</div><div class="small-muted">{desc}</div></div>',unsafe_allow_html=True)
     st.markdown("### Quick start")
-    st.write("Choose your domain from the sidebar dropdown, then open **Image Analysis** to upload a photo or use your camera. Provide context before requesting an AI review.")
+    st.write("Choose a domain, enter the species or subject type, and upload a clear image. Symptoms and extra details are optional—add them only when they help distinguish similar conditions.")
     st.markdown("### Voice-guided quick start")
     guide = {
-        "plant": "You selected the plant and agriculture domain. Step one: choose a clear photo of the affected leaf, stem, fruit, or whole plant. Step two: enter the plant name and describe the visible symptoms, when they started, and whether they are spreading. Step three: optionally enter the soil type. Step four: confirm you have permission to send the image to Gemini, then select Run image review and RAG. Read the possible findings and preventive next steps. Do not apply pesticides based only on this AI result; consult a local agricultural expert.",
-        "human": "You selected the human health education domain. Upload a clear image only if you have permission and avoid faces or identifying details. Describe symptoms and the affected area. Confirm consent before sending the image to Gemini and run the review. This is not a medical diagnosis. Do not use it for emergencies, medication or treatment decisions. Contact a qualified clinician for medical concerns.",
-        "animal": "You selected the animal and veterinary domain. Upload a clear image of the affected area, enter the animal species and describe symptoms and when they started. Confirm permission before sending the image to Gemini and run the review. This is not a veterinary diagnosis. Do not give medicines based on the result; contact a qualified veterinarian, especially if the animal is in distress."
+        "plant": "You selected the plant and agriculture domain. Choose a clear image and enter the plant or crop name. That is enough to start. Add symptoms or soil details only if they are known and may help distinguish similar issues. Confirm permission, run image review, and read the possible findings and preventive next steps. Do not apply pesticides based only on this AI result; consult an agricultural expert.",
+        "human": "You selected the human health education domain. Upload an appropriate, non-identifying image only with permission and enter a general subject description, not a person's name. Extra symptoms are optional. This is educational information, not a medical diagnosis. Do not use it for emergencies, medication or treatment decisions. Contact a qualified clinician for medical concerns.",
+        "animal": "You selected the animal and veterinary domain. Upload a clear image and enter the animal species or breed. That is enough to start. Add symptoms, age group or affected area only if relevant and known. Confirm permission before sending the image to Gemini. This is not a veterinary diagnosis; contact a qualified veterinarian and do not give medicines based only on this result."
     }[selected_domain]
     render_voice_controls(guide, key="overview_guide")
     a,b=st.columns(2)
     with a:
-        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · perceptual reference-image comparison · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
+        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · optional reference-image comparison · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
     with b:
         st.markdown('<div class="panel"><div class="panel-title">Not claimed as implemented</div>Validated disease classifier · calibrated confidence · lesion segmentation · numeric image similarity · symptom-match percentage · clinical severity scoring</div>',unsafe_allow_html=True)
     st.info("Configure GEMINI_API_KEY in .env or Streamlit Secrets to enable AI analysis.")
@@ -263,16 +263,24 @@ elif page=="Image Analysis":
     with left:
         domain=st.session_state.get("domain_selector", "plant")
         st.markdown("**Selected domain:** " + {"plant":"🌿 Plant / Agriculture","human":"🧑 Human / Medical education","animal":"🐾 Animal / Veterinary"}[domain])
-        subject_name=st.text_input("Subject / species name",placeholder="e.g. Tomato, Rose, Dog (optional)")
-        symptoms=st.text_area("Describe symptoms",placeholder="Describe visible signs, when they started and whether they are spreading…",height=100,max_chars=1000)
-        affected_part=st.text_input("Affected area / plant part",placeholder="e.g. leaf, stem, skin, paw (optional)")
-        extra=""
-        if domain in ("human","animal"):
-            blood_type=st.selectbox("Blood type (optional; not used for image interpretation)",["Not provided","A+","A-","B+","B-","AB+","AB-","O+","O-"])
-            extra+=f"Blood type: {blood_type}. "
-        else:
-            soil=st.selectbox("Soil / growing medium (optional)",["Not provided","Sandy","Clay","Loamy","Silty","Peaty","Chalky","Potting mix","Hydroponic"])
-            extra+=f"Soil type: {soil}. "
+        subject_label = {"plant":"Plant / crop name","human":"Person / affected subject name (avoid personal identifiers)","animal":"Animal species / breed"}[domain]
+        subject_name=st.text_input(subject_label,placeholder={"plant":"e.g. Tomato, Rose, Mango","human":"e.g. Adult / child (do not enter a person's name)","animal":"e.g. Dog, Cat, Cow"}[domain])
+        st.caption("Required: choose a domain, enter the species / subject type, and upload a clear image. All other details are optional.")
+        symptoms = ""
+        affected_part = ""
+        extra = ""
+        with st.expander("Add optional details (only if known or relevant)"):
+            symptoms=st.text_area("Symptoms / visible changes (optional)",placeholder="Only add details that may help distinguish similar conditions…",height=85,max_chars=1000)
+            affected_part=st.text_input("Affected area / plant part (optional)",placeholder="e.g. leaf, stem, skin, paw")
+            extra=""
+            if domain == "plant":
+                soil=st.selectbox("Soil / growing medium (optional)",["Not provided","Sandy","Clay","Loamy","Silty","Peaty","Chalky","Potting mix","Hydroponic"])
+                if soil != "Not provided":
+                    extra += f"Soil type: {soil}. "
+            if domain == "animal":
+                age_group=st.selectbox("Animal age group (optional)",["Not provided","Young","Adult","Senior"])
+                if age_group != "Not provided":
+                    extra += f"Age group: {age_group}. "
         upload=st.file_uploader(f"Upload image · JPG / PNG / WEBP · max {MAX_UPLOAD_MB} MB",type=["jpg","jpeg","png","webp"])
         camera=st.camera_input("Or capture an image")
         selected=upload or camera
@@ -301,9 +309,9 @@ elif page=="Image Analysis":
                     st.error(f"Could not compare the two images: {exc}")
 
         context_query=" ".join(x for x in [
-            f"Subject: {subject_name}" if subject_name.strip() else "",
-            f"Symptoms: {symptoms}" if symptoms.strip() else "",
-            f"Affected part: {affected_part}" if affected_part.strip() else "",
+            f"Subject/species: {subject_name}" if subject_name.strip() else "",
+            f"Optional symptoms: {symptoms}" if symptoms.strip() else "",
+            f"Optional affected part: {affected_part}" if affected_part.strip() else "",
             extra,
         ] if x)
         consent=st.checkbox("I have permission to upload this image and understand it will be sent to Google's Gemini API.")
@@ -315,7 +323,9 @@ elif page=="Image Analysis":
         api_ready=bool(get_api_key())
         if not api_ready:
             st.warning("Gemini API key is missing. Add GEMINI_API_KEY to enable analysis.")
-        run=st.button("🔍 Run image review + RAG",type="primary",disabled=(image is None or not consent or not api_ready),use_container_width=True)
+        run=st.button("🔍 Run image review + RAG",type="primary",disabled=(image is None or not subject_name.strip() or not consent or not api_ready),use_container_width=True)
+        if image is not None and not subject_name.strip():
+            st.info("Enter the species / subject type to continue.")
     with right:
         st.markdown("### 02 · Preprocessing and routing")
         st.markdown('<div class="panel">✓ Image format and size validation<br>✓ EXIF orientation correction<br>✓ RGB normalization and resize<br>✓ Metadata-stripping re-encode<br>✓ Human / Animal / Plant domain routing</div>',unsafe_allow_html=True)
@@ -443,7 +453,7 @@ elif page=="About":
     st.markdown("""
     | Diagram layer | Current implementation |
     |---|---|
-    | User input | Image/camera, domain, subject, symptoms, affected part, optional soil/blood fields |
+    | User input | Required domain, species / subject type and image; optional symptoms and relevant context |
     | Preprocessing | Validation, EXIF correction, resize, RGB conversion, metadata stripping |
     | Domain routing | Human / animal / plant selection |
     | AI analysis | Gemini multimodal image review |
