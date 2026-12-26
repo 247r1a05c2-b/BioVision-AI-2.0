@@ -331,22 +331,38 @@ elif page=="Image Analysis":
                 st.image(image,caption="Prepared image · orientation corrected · metadata stripped",use_container_width=True)
             except ValueError as exc:
                 st.error(str(exc))
-        with st.expander("Reference image similarity · optional"):
-            st.caption("Compare the uploaded photo with a reference image you supply. This uses perceptual hashing and reports visual resemblance only; it does not verify a disease or prove that a reference is medically trusted.")
-            reference_file = st.file_uploader("Upload a reference image", type=["jpg", "jpeg", "png", "webp"], key="reference_image")
-            reference_source = st.text_input("Reference source / URL (optional)", placeholder="Institution, publication, or source URL")
-            if image is not None and reference_file is not None:
-                try:
-                    reference_image = prepare_image(reference_file)
-                    comparison = compare_images(image, reference_image)
-                    st.image([image, reference_image], caption=["Uploaded image", "Reference image"], use_container_width=True)
-                    st.metric("Perceptual visual similarity", f"{comparison['similarity_percent']:.1f}%")
-                    st.caption(f"Method: {comparison['method']} · Hamming distance: {comparison['hamming_distance']}/64")
-                    st.info(comparison["interpretation"])
-                    if reference_source.strip():
-                        st.caption("Reference supplied by user: " + reference_source.strip())
-                except Exception as exc:
-                    st.error(f"Could not compare the two images: {exc}")
+        with st.expander("Reference image similarity · optional", expanded=False):
+            st.caption("This feature is completely optional. You can run the plant / subject image analysis using only the subject name and your uploaded image. Reference comparison is not used by the AI analysis.")
+            enable_reference_check = st.checkbox(
+                "I want to compare with a separate reference image",
+                value=False,
+                key="enable_reference_similarity",
+            )
+            if enable_reference_check:
+                reference_file = st.file_uploader(
+                    "Upload a reference image (optional comparison)",
+                    type=["jpg", "jpeg", "png", "webp"],
+                    key="reference_image",
+                )
+                reference_source = st.text_input(
+                    "Reference source / URL (optional)",
+                    placeholder="Institution, publication, or source URL",
+                    key="reference_image_source",
+                )
+                if image is not None and reference_file is not None:
+                    try:
+                        reference_image = prepare_image(reference_file)
+                        comparison = compare_images(image, reference_image)
+                        st.image([image, reference_image], caption=["Uploaded image", "Reference image"], use_container_width=True)
+                        st.metric("Perceptual visual similarity", f"{comparison['similarity_percent']:.1f}%")
+                        st.caption(f"Method: {comparison['method']} · Hamming distance: {comparison['hamming_distance']}/64")
+                        st.info(comparison["interpretation"])
+                        if reference_source.strip():
+                            st.caption("Reference supplied by user: " + reference_source.strip())
+                    except Exception as exc:
+                        st.error(f"Could not compare the two images: {exc}")
+                elif image is None:
+                    st.info("Upload your main image first. The reference image is only needed if you choose to compare.")
 
         context_query=" ".join(x for x in [
             f"Subject/species: {subject_name}" if subject_name.strip() else "",
