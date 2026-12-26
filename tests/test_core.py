@@ -52,6 +52,18 @@ class CoreTests(unittest.TestCase):
         parsed = vision_rag._extract_json('{"image_relevant": true}')
         self.assertTrue(parsed["image_relevant"])
 
+    def test_all_domains_have_retrievable_references(self):
+        for domain, query in (("plant", "leaf spots plant stress"), ("human", "changing bleeding skin spot"), ("animal", "pet veterinary teletriage")):
+            with self.subTest(domain=domain):
+                refs = vision_rag.retrieve_context(domain, query, 5)
+                self.assertTrue(refs)
+                self.assertTrue(any(x.get("domain") == domain for x in refs))
+
+    def test_reference_corpus_has_source_trails(self):
+        refs = vision_rag.load_knowledge_base()
+        self.assertGreaterEqual(len(refs), 10)
+        self.assertTrue(all(x.get("source") for x in refs))
+
 
 if __name__ == "__main__":
     unittest.main()
