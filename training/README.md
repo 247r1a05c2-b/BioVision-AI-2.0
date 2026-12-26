@@ -18,7 +18,7 @@ data/<domain>/{train,val,test}/<class_name>/*.(jpg|jpeg|png|webp)
 
 Keep test data untouched. Split by patient/animal/plant source where possible; remove duplicates and near-duplicates across splits. Record dataset source, licence, label provenance and split manifest. A few images per class are only a smoke test, not enough for dependable results.
 
-## Install and train (Windows / Anaconda Prompt)
+## Prepare the plant dataset automatically\n\nThe repository includes a downloader/exporter for the 10 tomato categories in PlantVillage. It uses the upstream train/test split; validation is carved out of upstream train, and upstream test remains untouched. First install the optional dependencies, then run:\n\n\\`\\`\\`bat\npip install -r training/requirements-training.txt\npython training/prepare_plantvillage.py --output data/plant\n\\`\\`\\`\n\nThe first download is large (PlantVillage contains over 54,000 images across 38 classes); the script exports only the 10 tomato classes. Check the exported folders and counts before training.\n\n## Install and train (Windows / Anaconda Prompt)
 
 ```bat
 pip install -r training/requirements-training.txt
