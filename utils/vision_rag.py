@@ -12,7 +12,7 @@ KB_PATH = BASE_DIR / "knowledge_base" / "references.json"
 load_dotenv(BASE_DIR / ".env", override=False)
 VALID_DOMAINS = {"plant", "human", "animal"}
 DEFAULT_MODEL = "gemini-2.5-flash"
-FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-3.5-flash-lite")
+FALLBACK_MODELS = ("gemini-2.5-flash", "gemini-2.5-flash-lite")
 STOP_WORDS = {"a","an","and","are","as","at","be","been","by","for","from","has","have","in","into","is","it","its","of","on","or","that","the","their","this","to","was","were","with","what","when","where","how","my","i","me","we","you","please","image","photo","picture"}
 
 def get_api_key():
@@ -129,6 +129,27 @@ def _generate(client, model, contents, config):
     if "quota" in message.lower() or "rate" in message.lower() or "429" in message:
         raise RuntimeError("Gemini rate limit or quota reached. Check your Google AI Studio quota and retry later.") from last_error
     raise RuntimeError("Gemini request failed: " + message[:500]) from last_error
+
+
+def test_gemini_connection():
+    """Small text-only health probe. Never returns or logs the API key."""
+    key = get_api_key()
+    if not key:
+        raise RuntimeError("GEMINI_API_KEY is not configured on this deployment.")
+    try:
+        from google import genai
+    except ImportError as exc:
+        raise RuntimeError("Gemini SDK is missing. Rebuild the deployment from requirements.txt.") from exc
+    response, actual_model = _generate(
+        genai.Client(api_key=key),
+        get_model_name(),
+        "Reply with exactly: BIOVISION_GEMINI_OK",
+        {"temperature": 0, "max_output_tokens": 20},
+    )
+    answer = (getattr(response, "text", "") or "").strip()
+    if "BIOVISION_GEMINI_OK" not in answer:
+        raise RuntimeError("Gemini responded, but the health-check text did not match the expected response.")
+    return {"ok": True, "model": actual_model, "message": "Gemini API connection verified."}
 
 def _clean_list(value, maximum=8):
     if not isinstance(value, list):
