@@ -187,7 +187,7 @@ Rules: if irrelevant or poor quality, possible_findings must be empty. Never giv
     quality = str(result.get("image_quality", "limited")).lower()
     result["image_quality"] = quality if quality in {"good", "limited", "poor"} else "limited"
     result["verification_reason"] = str(result.get("verification_reason", ""))[:1000]
-    for key in ("visible_observations", "recommended_next_steps", "limitations"):
+    for key in ("visible_observations", "recommended_next_steps", "preventive_guidance", "limitations"):
         result[key] = _clean_list(result.get(key))
     allowed = {str(x.get("id")) for x in refs}
     result["used_reference_ids"] = [x for x in _clean_list(result.get("used_reference_ids"), 10) if x in allowed]
