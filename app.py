@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import uuid
 from pathlib import Path
 from collections import Counter
 
@@ -61,6 +62,9 @@ footer{visibility:hidden}
 </style>
 """, unsafe_allow_html=True)
 
+if "biovision_owner_id" not in st.session_state:
+    st.session_state["biovision_owner_id"] = uuid.uuid4().hex
+OWNER_ID = st.session_state["biovision_owner_id"]
 init_db()
 CAN_SAVE_HISTORY = history_enabled()
 
@@ -166,7 +170,7 @@ def render_result(result: dict, image: Image.Image, domain: str, include_review:
 
 def render_dashboard():
     st.markdown("### Analytical dashboard")
-    rows = history_rows(500) if CAN_SAVE_HISTORY else []
+    rows = history_rows(500, OWNER_ID) if CAN_SAVE_HISTORY else []
     reviews = load_reviews()
     c1,c2,c3,c4 = st.columns(4)
     c1.metric("Saved analyses",len(rows))
@@ -317,9 +321,9 @@ elif page=="Image Analysis":
         consent=st.checkbox("I have permission to upload this image and understand it will be sent to Google's Gemini API.")
         save_requested=False
         if CAN_SAVE_HISTORY:
-            save_requested=st.checkbox("Save this analysis to local history",value=False)
+            save_requested=st.checkbox("Save this analysis to your session history (includes the image)",value=False)
         else:
-            st.caption("Public-host history is disabled by default.")
+            st.caption("Cloud history is enabled and scoped to this active browser session. Use a private device and avoid highly sensitive images.")
         api_ready=bool(get_api_key())
         if not api_ready:
             st.warning("Gemini API key is missing. Add GEMINI_API_KEY to enable analysis.")
@@ -338,7 +342,7 @@ elif page=="Image Analysis":
                     st.session_state["last_domain"]=domain
                     st.session_state["last_context"]=context_query
                     if save_requested and CAN_SAVE_HISTORY:
-                        record_id=save_history(domain,result,image)
+                        record_id=save_history(domain,result,image,OWNER_ID)
                         st.success(f"Saved analysis #{record_id}")
                 except Exception as exc:
                     st.error(f"Analysis failed: {exc}")
@@ -408,14 +412,14 @@ elif page=="Evaluation Lab":
 elif page=="History & Reports":
     st.markdown("### Analysis history")
     if not CAN_SAVE_HISTORY:
-        st.info("History is disabled on public hosting to avoid storing visitors' images in a shared database without accounts.")
+        st.info("History is scoped to this active browser session, not an authenticated account. Use a private device and avoid identifying or highly sensitive images.")
     else:
-        rows=history_rows()
+        rows=history_rows(owner_id=OWNER_ID)
         if rows:
             st.dataframe([{"ID":r["id"],"Date":r["created"],"Domain":r["domain"],"Finding":r["finding"],"References":r["refs"]} for r in rows],use_container_width=True,hide_index=True)
-            st.download_button("Export history CSV",export_history_csv(),"biovision_history.csv","text/csv")
+            st.download_button("Export history CSV",export_history_csv(OWNER_ID),"biovision_history.csv","text/csv")
             selected_id=st.selectbox("Open saved report",[r["id"] for r in rows])
-            record=get_history_record(selected_id)
+            record=get_history_record(selected_id,OWNER_ID)
             if record:
                 try:
                     result=json.loads(record.get("result_json") or "{}")
@@ -429,7 +433,7 @@ elif page=="History & Reports":
                     st.error(f"Could not restore report: {exc}")
             confirm=st.checkbox("I understand this permanently deletes all local history.")
             if st.button("Delete all history",disabled=not confirm):
-                st.success(f"Deleted {clear_history()} records.")
+                st.success(f"Deleted {clear_history(OWNER_ID)} records.")
                 st.rerun()
         else:
             st.info("No saved analyses yet.")
@@ -440,7 +444,7 @@ elif page=="Privacy & Safety":
     - Images are sent to Google's Gemini API only after the user chooses to run analysis and confirms permission.
     - Avoid names, addresses, faces, patient identifiers and other unnecessary personal details.
     - EXIF metadata is stripped from the image sent for analysis.
-    - Public-host history is disabled by default; SQLite is intended for local/private prototype use.
+    - Saved records use PostgreSQL and are scoped to the active browser session. This is not a personal account login; session history may not be available after the browser session ends.
     - Do not use this application for emergency decisions, diagnosis, prescriptions or pesticide selection.
     - Human and animal concerns must be reviewed by qualified professionals.
     """)
