@@ -49,6 +49,7 @@ def init_db():
                 result_json JSONB NOT NULL DEFAULT '{}'::jsonb,
                 image BYTEA, image_sha256 TEXT)""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_analysis_history_owner_created ON analysis_history(owner_id,created_at DESC)")
+            conn.execute("CREATE TABLE IF NOT EXISTS app_users (owner_id TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', display_name TEXT NOT NULL DEFAULT '', last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW())")
         return
     with _sqlite_connect() as conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS history (
@@ -62,6 +63,15 @@ def init_db():
         for col,definition in {"references_json":"TEXT NOT NULL DEFAULT '[]'","result_json":"TEXT NOT NULL DEFAULT '{}'","image_sha256":"TEXT"}.items():
             if col not in existing: conn.execute(f"ALTER TABLE history ADD COLUMN {col} {definition}")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_history_created ON history(created DESC)")
+
+
+def upsert_user(owner_id, email="", display_name=""):
+    if not _postgres() or not str(owner_id).startswith("oidc:"):
+        return
+    with _connect() as conn:
+        conn.execute("""INSERT INTO app_users(owner_id,email,display_name,last_seen) VALUES(%s,%s,%s,NOW())
+            ON CONFLICT(owner_id) DO UPDATE SET email=EXCLUDED.email,display_name=EXCLUDED.display_name,last_seen=NOW()""",
+            (owner_id, str(email)[:320], str(display_name)[:200]))
 
 def _json(value): return json.dumps(value,ensure_ascii=False,default=str)
 
