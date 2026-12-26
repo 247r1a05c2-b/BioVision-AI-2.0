@@ -187,6 +187,12 @@ def render_dashboard():
             fig=px.line(trend,x="Date",y="Analyses",markers=True,title="Analysis trend",template="plotly_dark")
             fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)")
             st.plotly_chart(fig,use_container_width=True)
+        if "finding" in df.columns:
+            finding_counts = df["finding"].fillna("Unspecified").replace("", "Unspecified").value_counts().head(10).rename_axis("Recorded finding").reset_index(name="Saved analyses")
+            fig = px.bar(finding_counts, x="Saved analyses", y="Recorded finding", orientation="h", title="Most frequent recorded findings", template="plotly_dark")
+            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis={"categoryorder":"total ascending"})
+            st.plotly_chart(fig, use_container_width=True)
+            st.caption("Counts reflect this application's saved analysis history only; they are not disease prevalence or population statistics.")
     else:
         st.info("No saved history is available. On public hosting, history is disabled by default until user authentication and data isolation are implemented.")
     metrics=calculate_metrics(reviews)
