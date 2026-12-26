@@ -13,6 +13,7 @@ import streamlit as st
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from utils.vision_rag import analyze_image, get_api_key, get_model_name, ask_assistant, test_gemini_connection, load_knowledge_base
+from utils.trained_classifier import predict_domain
 from utils.segmentation import segment_region
 from utils.auth import identity, render_auth_gate
 from utils.image_similarity import compare_images
@@ -111,6 +112,14 @@ def render_evidence(result: dict) -> None:
 def render_result(result: dict, image: Image.Image, domain: str, include_review: bool = False) -> None:
     findings = result.get("possible_findings", [])
     st.markdown("### Analysis result")
+    classifier = result.get("trained_classifier", {})
+    if classifier.get("available"):
+        st.markdown("#### Trained domain classifier · experimental")
+        for item in classifier.get("scores", []):
+            st.write(f"**{item['class']}** · uncalibrated score {item['score']*100:.1f}%")
+        st.caption(classifier.get("interpretation", "Uncalibrated classifier scores; not diagnostic probabilities."))
+    else:
+        st.info(classifier.get("message", "No trained domain classifier checkpoint is installed yet. Gemini Vision + RAG analysis remains available."))
     c1,c2,c3 = st.columns(3)
     c1.metric("Domain verification", "Matched" if result.get("image_relevant") else "Uncertain")
     c2.metric("Image quality", str(result.get("image_quality","limited")).title())
@@ -389,6 +398,10 @@ elif page=="Image Analysis":
             with st.spinner("Checking image quality, reviewing visible features and retrieving references…"):
                 try:
                     result=analyze_image(image,domain,context_query=context_query)
+                    try:
+                        result["trained_classifier"]=predict_domain(image,domain)
+                    except Exception as classifier_exc:
+                        result["trained_classifier"]={"available":False,"message":f"Optional classifier unavailable: {classifier_exc}"}
                     st.session_state["last_result"]=result
                     st.session_state["last_image"]=image.copy()
                     st.session_state["last_domain"]=domain
