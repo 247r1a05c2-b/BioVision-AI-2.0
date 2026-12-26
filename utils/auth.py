@@ -37,8 +37,9 @@ def render_auth_gate():
         st.title("BioVision AI · Sign in required")
         st.write("Sign in with the configured identity provider to access private analysis history.")
         try:
-            st.login()
+            if st.button("Continue with Google", type="primary", key="biovision_login"):
+                st.login()
         except Exception:
-            st.error("Account sign-in is not configured. The administrator must add the OIDC settings in Streamlit secrets.")
+            st.error("Google sign-in is not configured. Add the OIDC client ID, client secret, redirect URI and cookie secret in Render environment variables.")
         st.stop()
     return ident
