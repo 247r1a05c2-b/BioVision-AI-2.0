@@ -115,8 +115,16 @@ def render_result(result: dict, image: Image.Image, domain: str, include_review:
     classifier = result.get("trained_classifier", {})
     if classifier.get("available"):
         st.markdown("#### Trained domain classifier · experimental")
-        for item in classifier.get("scores", []):
-            st.write(f"**{item['class']}** · uncalibrated score {item['score']*100:.1f}%")
+        score_rows = classifier.get("scores", [])
+        if score_rows:
+            score_frame = pd.DataFrame({
+                "Class": [str(item.get("class", "Unknown")).replace("_", " ") for item in score_rows],
+                "Uncalibrated model score (%)": [round(float(item.get("score", 0))*100, 2) for item in score_rows],
+            })
+            fig = px.bar(score_frame, x="Uncalibrated model score (%)", y="Class", orientation="h",
+                         range_x=[0, 100], template="plotly_dark", title="Top model outputs · not diagnostic probabilities")
+            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis={"categoryorder":"total ascending"})
+            st.plotly_chart(fig, use_container_width=True)
         st.caption(classifier.get("interpretation", "Uncalibrated classifier scores; not diagnostic probabilities."))
     else:
         st.info(classifier.get("message", "No trained domain classifier checkpoint is installed yet. Gemini Vision + RAG analysis remains available."))
@@ -258,13 +266,22 @@ st.markdown("""
 if page=="Overview":
     st.markdown("### System workflow")
     stages=[
-        ("01","User input","Domain, species / subject name and image; optional context only if needed"),
-        ("02","Preprocessing","Quality checks, orientation, resizing and metadata removal"),
-        ("03","Domain routing","Human · Veterinary · Agriculture"),
-        ("04","AI analysis","Gemini Vision observations and local RAG"),
-        ("05","Verification","Domain relevance, image quality and evidence trail"),
-        ("06","Guidance","Possible findings, uncertainty and safe next steps"),
-        ("07","Report","PDF output, review records and analytics"),
+        ("01","User input","Domain, subject/species name, main image and optional symptoms"),
+        ("02","Preprocessing","Format validation, EXIF orientation, resize and normalization"),
+        ("03","Domain routing","Separate plant, human and animal workflows"),
+        ("04","Image quality","Check image clarity and suitability before analysis"),
+        ("05","Trained classifier","Optional domain-specific model; top class scores when weights exist"),
+        ("06","Gemini Vision","Multimodal image observations with contextual prompts"),
+        ("07","Symptom context","Combine user-entered symptoms and affected-area details"),
+        ("08","RAG retrieval","Retrieve relevant trusted local knowledge-base records"),
+        ("09","LLM explanation","Generate cautious, evidence-grounded educational explanations"),
+        ("10","Confidence gate","Allow uncertainty; do not force a disease label"),
+        ("11","Image verification","Check domain relevance and visual quality"),
+        ("12","Reference matching","Optional user-supplied reference-image similarity"),
+        ("13","Severity review","No numeric severity claim until validated per domain"),
+        ("14","Preventive guidance","Safe, non-prescriptive next steps and professional referral"),
+        ("15","Final report","Findings, sources, limitations and PDF export"),
+        ("16","Analytics","History, distributions and independently reviewed metrics"),
     ]
     cols=st.columns(4)
     for i,(num,title,desc) in enumerate(stages):
@@ -574,5 +591,30 @@ elif page=="About":
     | Dashboard | Saved-history distribution/trend and reviewed-label metrics |
     | Reporting | PDF and CSV export |
     """)
-    st.info("Production prerequisites: configure OIDC credentials and require sign-in; install a domain-validated segmentation checkpoint; import audited datasets with licences; obtain expert-reviewed guidance; and run an independent held-out benchmark. The repository includes governance and evaluation tooling, not fabricated model results.")
+    st.markdown("### IOMP project details · Batch 21")
+    st.markdown("""
+    **Tentative title:** BioVision AI — A Multimodal AI-Based Disease Identification, Image Verification and Intelligent Preventive Guidance System
+
+    **Domain:** Artificial Intelligence and Machine Learning (AIML) · Healthcare
+
+    **Problem statement:** Identifying diseases in humans, animals and plants is challenging because symptoms and visual signs may be similar, while access to reliable diagnostic guidance is limited. BioVision AI combines Computer Vision, Machine Learning, RAG and LLMs to review images and symptoms, compare visual evidence with optional references, and provide cautious preventive guidance.
+
+    **Objectives**
+    - Identify possible conditions using images, subject/species names and optional symptoms.
+    - Analyze images with domain-specific computer vision and multimodal AI.
+    - Retrieve relevant information from trusted references and generate evidence-grounded explanations.
+    - Present model outputs, matching information and reviewed performance metrics in an analytical dashboard.
+    - Compare the uploaded image with a separate reference image only when the user opts in.
+
+    **Proposed technologies:** Python, Machine Learning, Computer Vision, Multimodal AI, RAG, LLMs, Gemini Vision and Data Visualization.
+
+    **Keywords:** Multimodal AI, Disease Identification, Computer Vision, Image Processing, Image Similarity Analysis, Symptom Analysis, RAG, LLMs, Generative AI, Preventive Guidance, Visual Verification.
+
+    **Expected outcome:** An interactive preliminary guidance system for human, animal and plant image review. It is an educational support prototype, not a replacement for professional diagnosis.
+    """)
+    st.markdown("**Project team**")
+    st.write("1. Shaik Irfan Hussain — 247R1A05C2")
+    st.write("2. Vigneshwar — 257R5A0507")
+    st.write("3. Vinay — 247R1A0568")
+    st.info("Production prerequisites: train and install domain-specific classifiers using correctly licensed labelled datasets; install a domain-validated segmentation checkpoint; obtain expert-reviewed guidance; and run an independent held-out benchmark. The repository includes the RAG/LLM pipeline and evaluation tools, not fabricated model results.")
     st.code(f"Python runtime: 3.12\nGemini model: {get_model_name()}\nAPI key configured: {'Yes' if get_api_key() else 'No'}\nHistory enabled: {'Yes' if CAN_SAVE_HISTORY else 'No'}")
