@@ -118,6 +118,18 @@ def render_result(result: dict, image: Image.Image, domain: str, include_review:
         st.markdown("#### Preventive / next-step guidance")
         for step in result.get("recommended_next_steps",[]) or ["Seek an appropriate professional review if the concern persists."]:
             st.write("• "+str(step))
+        st.markdown("#### Disease information · educational context")
+        info = result.get("disease_information", {}) or {}
+        if info.get("description"):
+            st.write(info["description"])
+        if info.get("common_causes"):
+            st.write("**Possible causes:** " + "; ".join(info["common_causes"]))
+        if info.get("risk_factors"):
+            st.write("**Risk factors:** " + "; ".join(info["risk_factors"]))
+        if result.get("preventive_guidance"):
+            st.markdown("**Prevention guidance**")
+            for item in result["preventive_guidance"]:
+                st.write("• " + str(item))
         st.markdown("#### Severity")
         st.warning("Not clinically or agronomically graded. This version does not calculate a validated severity percentage.")
         st.markdown("#### Verification & matching")
