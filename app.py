@@ -20,7 +20,7 @@ from utils.storage import (
     init_db, history_enabled, save_history, history_rows,
     get_history_record, clear_history, export_history_csv,
 )
-from utils.voice import get_assistant
+from utils.voice import get_assistant, render_voice_controls
 
 ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD_MB = int(os.getenv("BIOVISION_MAX_UPLOAD_MB", "15"))
@@ -208,7 +208,13 @@ def render_dashboard():
 st.sidebar.markdown("## 🧬 BioVision AI")
 st.sidebar.caption("MULTIMODAL ANALYSIS WORKSPACE")
 page=st.sidebar.radio("Navigation",["Overview","Image Analysis","AI Assistant","Analytics Dashboard","Evaluation Lab","History & Reports","Privacy & Safety","About"])
-voice_on=st.sidebar.toggle("Voice assistant",value=False)
+selected_domain = st.sidebar.selectbox(
+    "Choose analysis domain",
+    ["plant", "human", "animal"],
+    format_func=lambda x: {"plant": "🌿 Plant / Agriculture", "human": "🧑 Human / Health", "animal": "🐾 Animal / Veterinary"}[x],
+    key="domain_selector",
+)
+voice_on=st.sidebar.toggle("Voice assistant",value=True)
 get_assistant().enabled=voice_on
 st.sidebar.markdown("---")
 st.sidebar.caption("Gemini Vision · Local RAG · Python 3.12")
@@ -236,7 +242,14 @@ if page=="Overview":
         with cols[i%4]:
             st.markdown(f'<div class="panel"><div class="kicker">{num}</div><div class="panel-title">{title}</div><div class="small-muted">{desc}</div></div>',unsafe_allow_html=True)
     st.markdown("### Quick start")
-    st.write("Open **Image Analysis** to upload a photo or use your camera. Select the correct domain and provide context before requesting an AI review.")
+    st.write("Choose your domain from the sidebar dropdown, then open **Image Analysis** to upload a photo or use your camera. Provide context before requesting an AI review.")
+    st.markdown("### Voice-guided quick start")
+    guide = {
+        "plant": "You selected the plant and agriculture domain. Step one: choose a clear photo of the affected leaf, stem, fruit, or whole plant. Step two: enter the plant name and describe the visible symptoms, when they started, and whether they are spreading. Step three: optionally enter the soil type. Step four: confirm you have permission to send the image to Gemini, then select Run image review and RAG. Read the possible findings and preventive next steps. Do not apply pesticides based only on this AI result; consult a local agricultural expert.",
+        "human": "You selected the human health education domain. Upload a clear image only if you have permission and avoid faces or identifying details. Describe symptoms and the affected area. Confirm consent before sending the image to Gemini and run the review. This is not a medical diagnosis. Do not use it for emergencies, medication or treatment decisions. Contact a qualified clinician for medical concerns.",
+        "animal": "You selected the animal and veterinary domain. Upload a clear image of the affected area, enter the animal species and describe symptoms and when they started. Confirm permission before sending the image to Gemini and run the review. This is not a veterinary diagnosis. Do not give medicines based on the result; contact a qualified veterinarian, especially if the animal is in distress."
+    }[selected_domain]
+    render_voice_controls(guide, key="overview_guide")
     a,b=st.columns(2)
     with a:
         st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · perceptual reference-image comparison · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
@@ -248,7 +261,8 @@ elif page=="Image Analysis":
     st.markdown("### 01 · User input layer")
     left,right=st.columns([1.05,.95],gap="large")
     with left:
-        domain=st.selectbox("Select domain",["plant","human","animal"],format_func=lambda x:{"plant":"🌿 Plant / Agriculture","human":"🧑 Human / Medical education","animal":"🐾 Animal / Veterinary"}[x])
+        domain=st.session_state.get("domain_selector", "plant")
+        st.markdown("**Selected domain:** " + {"plant":"🌿 Plant / Agriculture","human":"🧑 Human / Medical education","animal":"🐾 Animal / Veterinary"}[domain])
         subject_name=st.text_input("Subject / species name",placeholder="e.g. Tomato, Rose, Dog (optional)")
         symptoms=st.text_area("Describe symptoms",placeholder="Describe visible signs, when they started and whether they are spreading…",height=100,max_chars=1000)
         affected_part=st.text_input("Affected area / plant part",placeholder="e.g. leaf, stem, skin, paw (optional)")
@@ -328,9 +342,16 @@ elif page=="Image Analysis":
 
 elif page=="AI Assistant":
     st.markdown("### RAG + LLM guided assistant")
-    domain=st.session_state.get("last_domain","plant")
+    domain=st.session_state.get("last_domain", st.session_state.get("domain_selector","plant"))
     analysis=st.session_state.get("last_result")
     st.caption(f"Current context domain: {domain.title()}")
+    st.markdown("### Voice guide")
+    guide_text = {
+        "plant": "For plant concerns, upload a clear photo, enter the plant species, describe the symptoms and affected plant part, and optionally provide soil type. Review the AI suggestions as preliminary information. Ask a local agricultural extension officer or plant pathologist before using any pesticide.",
+        "human": "For human health concerns, avoid uploading identifying information. Describe symptoms and the affected area. This tool provides educational information only and cannot diagnose. Contact a qualified clinician and seek emergency help for urgent symptoms.",
+        "animal": "For animal concerns, identify the species, describe symptoms and upload a clear photo of the affected area. The result is preliminary information only. Contact a qualified veterinarian and do not administer medication based on AI output."
+    }[domain]
+    render_voice_controls(guide_text, key="assistant_guide")
     if "chat" not in st.session_state:
         st.session_state.chat=[]
     for message in st.session_state.chat:
@@ -351,6 +372,7 @@ elif page=="AI Assistant":
         st.session_state.chat.append({"role":"assistant","content":answer})
         if voice_on:
             get_assistant().speak(answer[:900])
+        render_voice_controls(answer[:1800], key="assistant_answer")
 
 elif page=="Analytics Dashboard":
     render_dashboard()
