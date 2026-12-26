@@ -4,7 +4,10 @@ import io
 import json
 import os
 from pathlib import Path
+from collections import Counter
 
+import pandas as pd
+import plotly.express as px
 import streamlit as st
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -22,22 +25,43 @@ ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD_MB = int(os.getenv("BIOVISION_MAX_UPLOAD_MB", "15"))
 MAX_IMAGE_SIDE = int(os.getenv("BIOVISION_MAX_IMAGE_SIDE", "1600"))
 
-st.set_page_config(page_title="BioVision AI 2.0", page_icon="🧬", layout="wide")
-st.markdown(
-    """
-    <style>
-    .stApp{background:linear-gradient(145deg,#071521,#0b2027 55%,#102c2b);color:#edf7f5}
-    [data-testid="stSidebar"]{background:#0b1b25}
-    .hero{padding:1.5rem;border:1px solid #2b655b;border-radius:18px;background:linear-gradient(110deg,#123b39,#102b3b)}
-    .small{color:#a9c6c1;font-size:.9rem}
-    </style>
-    """,
-    unsafe_allow_html=True,
+st.set_page_config(
+    page_title="BioVision AI 2.0",
+    page_icon="🧬",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
+
+st.markdown("""
+<style>
+:root{--bg:#071426;--panel:#0d2038;--panel2:#102944;--line:#1d4770;--cyan:#37c8f4;--blue:#397de5;--text:#e8f2ff;--muted:#9bb3cf;--green:#39d6a1}
+.stApp{background:radial-gradient(ellipse at 12% 0%,#102e50 0%,#08172b 48%,#050e1d 100%);color:var(--text)}
+[data-testid="stHeader"]{background:rgba(5,14,29,.88)}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,#0a1b31,#071426);border-right:1px solid #1c3b5d}
+[data-testid="stSidebar"] *{color:#e8f2ff}
+.block-container{padding-top:1.2rem;padding-bottom:2.5rem;max-width:1500px}
+.hero{padding:1.5rem 1.8rem;border:1px solid #24527d;border-radius:22px;background:linear-gradient(115deg,rgba(13,43,75,.98),rgba(9,29,54,.94));box-shadow:0 12px 40px #02091480;margin-bottom:1rem}
+.hero h1{font-size:2.5rem;margin:0;color:#f3f8ff;letter-spacing:-1px}
+.hero h1 span{color:#42c9f5}
+.hero p{color:#b5c9e2;margin:.45rem 0 0}
+.kicker{color:#55d5ff;text-transform:uppercase;letter-spacing:2px;font-size:.72rem;font-weight:700}
+.panel{background:linear-gradient(145deg,#102944,#0b1e34);border:1px solid #21476d;border-radius:16px;padding:1rem 1.2rem;margin:.3rem 0}
+.panel-title{color:#65d8ff;font-weight:700;font-size:1.05rem;margin-bottom:.5rem}
+.small-muted{color:#9bb3cf;font-size:.85rem}
+div[data-testid="stMetric"]{background:#0d2340;border:1px solid #244b73;padding:12px 14px;border-radius:14px}
+div[data-testid="stMetric"] label{color:#9bb3cf}
+.stButton>button[kind="primary"]{background:linear-gradient(90deg,#167fc1,#2563d9);border:1px solid #4bbde9;color:white;border-radius:10px;font-weight:700}
+.stButton>button{border-radius:10px;border:1px solid #2a527b}
+div[data-baseweb="select"]>div,div[data-baseweb="input"]>div,div[data-baseweb="textarea"]>div{background:#0b1e34;border-color:#244b73}
+hr{border-color:#244463}
+[data-testid="stExpander"]{border:1px solid #23496f;border-radius:12px;background:#0b1e34}
+[data-testid="stFileUploader"]{background:#0b1e34;border:1px dashed #2b6591;border-radius:12px;padding:10px}
+footer{visibility:hidden}
+</style>
+""", unsafe_allow_html=True)
 
 init_db()
 CAN_SAVE_HISTORY = history_enabled()
-
 
 def prepare_image(uploaded_file) -> Image.Image:
     if uploaded_file is None:
@@ -49,364 +73,328 @@ def prepare_image(uploaded_file) -> Image.Image:
         uploaded_file.seek(0)
         with Image.open(uploaded_file) as source:
             if source.width * source.height > 30_000_000:
-                raise ValueError("Image dimensions are too large. Please use an image under 30 megapixels.")
+                raise ValueError("Image dimensions are too large. Use an image under 30 megapixels.")
             image = ImageOps.exif_transpose(source).convert("RGB")
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
-        raise ValueError("This image could not be read. Upload a valid JPG, PNG, or WEBP file.") from exc
+        raise ValueError("Upload a valid JPG, PNG, or WEBP image.") from exc
     image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
     return image.copy()
 
-
 def render_evidence(result: dict) -> None:
-    references = result.get("retrieved_references", [])
-    if not references:
-        st.info("No matching local references were retrieved for this analysis.")
+    refs = result.get("retrieved_references", [])
+    if not refs:
+        st.info("No matching local references were retrieved.")
         return
-    for reference in references:
-        st.markdown(f"**{reference.get('id', 'Reference')} · {reference.get('title', 'Untitled')}**")
-        st.write(reference.get("content", ""))
-        source = reference.get("source", "")
-        if source:
-            st.caption(source)
-
+    for ref in refs:
+        st.markdown(f"**{ref.get('id', 'Reference')} · {ref.get('title', 'Untitled')}**")
+        st.write(ref.get("content", ""))
+        if ref.get("source"):
+            st.caption(ref["source"])
 
 def render_result(result: dict, image: Image.Image, domain: str, include_review: bool = False) -> None:
-    st.subheader("Image verification")
-    relevant = "Yes" if result.get("image_relevant") else "Uncertain / no"
-    quality = str(result.get("image_quality", "limited")).upper()
-    st.write(f"**Domain match:** {relevant}  ·  **Image quality:** {quality}")
-    st.write(result.get("verification_reason", ""))
-
-    observations = result.get("visible_observations", [])
-    st.markdown("**Visible observations**")
-    if observations:
-        for observation in observations:
-            st.write(f"• {observation}")
-    else:
-        st.info("No specific visible observations were returned.")
-
-    st.markdown("**Possible findings — not a diagnosis**")
     findings = result.get("possible_findings", [])
-    if findings:
-        for finding in findings:
-            st.markdown(f"**{finding.get('name', 'Observation')}** — {finding.get('supporting_visual_evidence', '')}")
-            if finding.get("caution"):
-                st.caption(finding["caution"])
-    else:
-        st.info("No supported possible finding was returned for this image.")
+    st.markdown("### Analysis result")
+    c1,c2,c3 = st.columns(3)
+    c1.metric("Domain verification", "Matched" if result.get("image_relevant") else "Uncertain")
+    c2.metric("Image quality", str(result.get("image_quality","limited")).title())
+    c3.metric("Retrieved references", len(result.get("retrieved_references",[])))
+    st.info(result.get("verification_reason","No verification explanation was returned."))
 
-    st.markdown("**Recommended next steps**")
-    for step in result.get("recommended_next_steps", []):
-        st.write(f"• {step}")
+    a,b = st.columns([1,1])
+    with a:
+        st.markdown("#### Visible observations")
+        for item in result.get("visible_observations",[]) or ["No specific observations returned."]:
+            st.write("• "+str(item))
+        st.markdown("#### Possible findings")
+        if findings:
+            for finding in findings:
+                st.markdown(f"**{finding.get('name','Observation')}**")
+                st.write(finding.get("supporting_visual_evidence",""))
+                if finding.get("caution"):
+                    st.caption(finding["caution"])
+        else:
+            st.info("No supported possible finding. The system will not force a disease label.")
+    with b:
+        st.markdown("#### Preventive / next-step guidance")
+        for step in result.get("recommended_next_steps",[]) or ["Seek an appropriate professional review if the concern persists."]:
+            st.write("• "+str(step))
+        st.markdown("#### Severity")
+        st.warning("Not clinically or agronomically graded. This version does not calculate a validated severity percentage.")
+        st.markdown("#### Verification & matching")
+        st.write("Image-domain relevance is checked by Gemini. Numeric image similarity and symptom-match percentages are not available because no validated reference-image embedding index or symptom-scoring dataset is configured.")
 
-    if result.get("limitations"):
-        with st.expander("Limitations and uncertainty"):
-            for item in result["limitations"]:
-                st.write(f"• {item}")
-
-    with st.expander("RAG evidence trail", expanded=True):
-        render_evidence(result)
-
-    with st.expander("Visual region overlay — heuristic only"):
+    with st.expander("Visual region overlay — experimental heuristic"):
         overlay, percentage, method = create_overlay(image, domain)
-        st.image(
-            overlay,
-            caption="Highlighted local colour outliers; not confirmed disease or infection regions.",
-            use_container_width=True,
-        )
+        st.image(overlay, caption="Colour-deviation overlay only; not a disease segmentation mask.", use_container_width=True)
         st.metric("Pixels flagged by visual heuristic", f"{percentage:.1f}%")
         st.caption(method)
+    with st.expander("RAG evidence and source trail", expanded=True):
+        render_evidence(result)
+    with st.expander("Uncertainty and limitations"):
+        for item in result.get("limitations",[]) or ["A photo alone cannot establish a diagnosis."]:
+            st.write("• "+str(item))
+        st.caption("The language model is not a calibrated classifier. Findings are hypotheses for educational review only.")
 
-    st.caption(
-        f"Model: {result.get('model', get_model_name())} · "
-        f"Retrieval: local lexical ranking · "
-        f"References retrieved: {len(result.get('retrieved_references', []))}"
-    )
-    st.warning(
-        "BioVision is an educational decision-support prototype, not a diagnostic device. "
-        "Gemini output is not a calibrated probability and may be wrong. A photo cannot "
-        "confirm or rule out a human or animal condition. Seek a qualified clinician, "
-        "veterinarian, or plant-health professional."
-    )
-
+    st.caption(f"Model: {result.get('model',get_model_name())} · Retrieval: local lexical RAG")
+    st.warning("BioVision AI is an educational prototype, not a medical, veterinary, or agricultural diagnostic device. Do not use it for emergencies, medication decisions, or pesticide selection. Consult a qualified professional.")
     pdf = build_pdf(image, domain, result)
-    st.download_button(
-        "⬇️ Download analysis PDF",
-        data=pdf,
-        file_name="BioVision_AI_2_Report.pdf",
-        mime="application/pdf",
-        key=f"pdf_{domain}_{len(json.dumps(result, default=str))}",
-    )
+    st.download_button("⬇ Download PDF report", pdf, "BioVision_AI_2_Report.pdf", "application/pdf", key=f"pdf_{domain}_{len(json.dumps(result,default=str))}")
 
     if include_review:
-        st.markdown("**Was this result independently reviewed?**")
-        truth = st.text_input(
-            "Human reviewer-confirmed label (optional)",
-            key=f"truth_label_{domain}",
-        )
-        if st.button("Save reviewed label", key=f"save_review_{domain}"):
-            if not truth.strip():
-                st.info("Enter a reviewer-confirmed label first.")
-            else:
-                prediction = findings[0].get("name", "Uncertain") if findings else "No supported finding"
-                add_review(domain, truth.strip(), prediction)
-                st.success("Reviewed label saved. Evaluation metrics now include this record.")
+        with st.expander("Add independent reviewer label"):
+            truth = st.text_input("Reviewer-confirmed label", key=f"truth_{domain}")
+            if st.button("Save reviewed label", key=f"review_{domain}"):
+                if truth.strip():
+                    prediction = findings[0].get("name","Uncertain") if findings else "No supported finding"
+                    add_review(domain, truth.strip(), prediction)
+                    st.success("Saved. Evaluation metrics will include this reviewed pair.")
+                else:
+                    st.error("Enter a reviewer-confirmed label.")
 
+def render_dashboard():
+    st.markdown("### Analytical dashboard")
+    rows = history_rows(500) if CAN_SAVE_HISTORY else []
+    reviews = load_reviews()
+    c1,c2,c3,c4 = st.columns(4)
+    c1.metric("Saved analyses",len(rows))
+    c2.metric("Reviewed labels",len(reviews))
+    c3.metric("Domains",len({r.get("domain") for r in rows}) if rows else 0)
+    c4.metric("AI model",get_model_name())
+    if rows:
+        df = pd.DataFrame(rows)
+        left,right=st.columns(2)
+        with left:
+            counts=df["domain"].value_counts().rename_axis("Domain").reset_index(name="Analyses")
+            fig=px.pie(counts,names="Domain",values="Analyses",hole=.55,title="Analysis distribution",template="plotly_dark")
+            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig,use_container_width=True)
+        with right:
+            df["created"]=pd.to_datetime(df["created"],errors="coerce")
+            trend=df.dropna(subset=["created"]).assign(Date=lambda x:x["created"].dt.date).groupby("Date").size().reset_index(name="Analyses")
+            fig=px.line(trend,x="Date",y="Analyses",markers=True,title="Analysis trend",template="plotly_dark")
+            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)")
+            st.plotly_chart(fig,use_container_width=True)
+    else:
+        st.info("No saved history is available. On public hosting, history is disabled by default until user authentication and data isolation are implemented.")
+    metrics=calculate_metrics(reviews)
+    if metrics:
+        st.markdown("#### Human-reviewed evaluation")
+        cols=st.columns(4)
+        for col,key in zip(cols,["accuracy","precision_macro","recall_macro","f1_macro"]):
+            col.metric(key.replace("_"," ").title(),f"{metrics[key]*100:.1f}%")
+        st.caption(metrics.get("interpretation","Metrics are calculated only from reviewed labels."))
+    else:
+        st.info("Model metrics are hidden until at least two independent review records exist. No sample accuracy is fabricated.")
 
-st.sidebar.title("🧬 BioVision AI 2.0")
-page = st.sidebar.radio(
-    "Workspace",
-    ["Image Analysis", "AI Assistant", "Evaluation Lab", "History & Reports", "Privacy & Safety", "About"],
-)
-voice_on = st.sidebar.toggle("Voice assistant", value=False)
-get_assistant().enabled = voice_on
-st.sidebar.caption("Gemini Vision + local RAG · no disease classifier training")
-st.markdown(
-    """
-    <div class="hero">
-      <h1>BioVision AI 2.0</h1>
-      <p>Multidomain image review for plants, humans, and animals — with a transparent local evidence trail.</p>
-      <span class="small">Educational decision support · not a medical, veterinary, or agricultural diagnosis</span>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+st.sidebar.markdown("## 🧬 BioVision AI")
+st.sidebar.caption("MULTIMODAL ANALYSIS WORKSPACE")
+page=st.sidebar.radio("Navigation",["Overview","Image Analysis","AI Assistant","Analytics Dashboard","Evaluation Lab","History & Reports","Privacy & Safety","About"])
+voice_on=st.sidebar.toggle("Voice assistant",value=False)
+get_assistant().enabled=voice_on
+st.sidebar.markdown("---")
+st.sidebar.caption("Gemini Vision · Local RAG · Python 3.12")
+st.markdown("""
+<div class="hero">
+ <div class="kicker">Multimodal intelligence · Humans · Animals · Plants</div>
+ <h1>BioVision <span>AI 2.0</span></h1>
+ <p>Intelligent image review, evidence retrieval and preventive guidance — in one workspace.</p>
+</div>
+""",unsafe_allow_html=True)
 
-if page == "Image Analysis":
-    left, right = st.columns([1, 1])
+if page=="Overview":
+    st.markdown("### System workflow")
+    stages=[
+        ("01","User input","Image, domain, subject and symptoms"),
+        ("02","Preprocessing","Quality checks, orientation, resizing and metadata removal"),
+        ("03","Domain routing","Human · Veterinary · Agriculture"),
+        ("04","AI analysis","Gemini Vision observations and local RAG"),
+        ("05","Verification","Domain relevance, image quality and evidence trail"),
+        ("06","Guidance","Possible findings, uncertainty and safe next steps"),
+        ("07","Report","PDF output, review records and analytics"),
+    ]
+    cols=st.columns(4)
+    for i,(num,title,desc) in enumerate(stages):
+        with cols[i%4]:
+            st.markdown(f'<div class="panel"><div class="kicker">{num}</div><div class="panel-title">{title}</div><div class="small-muted">{desc}</div></div>',unsafe_allow_html=True)
+    st.markdown("### Quick start")
+    st.write("Open **Image Analysis** to upload a photo or use your camera. Select the correct domain and provide context before requesting an AI review.")
+    a,b=st.columns(2)
+    with a:
+        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
+    with b:
+        st.markdown('<div class="panel"><div class="panel-title">Not claimed as implemented</div>Validated disease classifier · calibrated confidence · lesion segmentation · numeric image similarity · symptom-match percentage · clinical severity scoring</div>',unsafe_allow_html=True)
+    st.info("Configure GEMINI_API_KEY in .env or Streamlit Secrets to enable AI analysis.")
+
+elif page=="Image Analysis":
+    st.markdown("### 01 · User input layer")
+    left,right=st.columns([1.05,.95],gap="large")
     with left:
-        domain = st.selectbox("Choose image domain", ["plant", "human", "animal"])
-        upload = st.file_uploader(
-            f"Upload an image (JPG, PNG, WEBP; max {MAX_UPLOAD_MB} MB)",
-            type=["jpg", "jpeg", "png", "webp"],
-        )
-        camera = st.camera_input("Or capture using camera")
-        selected_file = upload or camera
-        image = None
-        if selected_file:
+        domain=st.selectbox("Select domain",["plant","human","animal"],format_func=lambda x:{"plant":"🌿 Plant / Agriculture","human":"🧑 Human / Medical education","animal":"🐾 Animal / Veterinary"}[x])
+        subject_name=st.text_input("Subject / species name",placeholder="e.g. Tomato, Rose, Dog (optional)")
+        symptoms=st.text_area("Describe symptoms",placeholder="Describe visible signs, when they started and whether they are spreading…",height=100,max_chars=1000)
+        affected_part=st.text_input("Affected area / plant part",placeholder="e.g. leaf, stem, skin, paw (optional)")
+        extra=""
+        if domain in ("human","animal"):
+            blood_type=st.selectbox("Blood type (optional; not used for image interpretation)",["Not provided","A+","A-","B+","B-","AB+","AB-","O+","O-"])
+            extra+=f"Blood type: {blood_type}. "
+        else:
+            soil=st.selectbox("Soil / growing medium (optional)",["Not provided","Sandy","Clay","Loamy","Silty","Peaty","Chalky","Potting mix","Hydroponic"])
+            extra+=f"Soil type: {soil}. "
+        upload=st.file_uploader(f"Upload image · JPG / PNG / WEBP · max {MAX_UPLOAD_MB} MB",type=["jpg","jpeg","png","webp"])
+        camera=st.camera_input("Or capture an image")
+        selected=upload or camera
+        image=None
+        if selected:
             try:
-                image = prepare_image(selected_file)
+                image=prepare_image(selected)
+                st.image(image,caption="Prepared image · orientation corrected · metadata stripped",use_container_width=True)
             except ValueError as exc:
                 st.error(str(exc))
-        if image is not None:
-            st.image(image, caption="Image prepared for review (metadata removed)", use_container_width=True)
-
-        context_query = st.text_area(
-            "Optional context to improve evidence retrieval",
-            placeholder="Example: tomato leaf with yellow spots after heavy rain",
-            help="Describe the visible concern or context. Do not include names, addresses, or other personal details.",
-            max_chars=600,
-        )
-        consent = st.checkbox(
-            "I have permission to upload this image and understand it will be sent to Google's Gemini API for analysis."
-        )
-        save_requested = False
+        context_query=" ".join(x for x in [
+            f"Subject: {subject_name}" if subject_name.strip() else "",
+            f"Symptoms: {symptoms}" if symptoms.strip() else "",
+            f"Affected part: {affected_part}" if affected_part.strip() else "",
+            extra,
+        ] if x)
+        consent=st.checkbox("I have permission to upload this image and understand it will be sent to Google's Gemini API.")
+        save_requested=False
         if CAN_SAVE_HISTORY:
-            save_requested = st.checkbox(
-                "Save this analysis and image in this deployment's local history",
-                value=True,
-            )
+            save_requested=st.checkbox("Save this analysis to local history",value=False)
         else:
-            st.info(
-                "Server-side history is disabled in this deployment to avoid storing visitors' "
-                "images in a shared public database."
-            )
-
-        api_ready = bool(get_api_key())
+            st.caption("Public-host history is disabled by default.")
+        api_ready=bool(get_api_key())
         if not api_ready:
-            st.warning("Gemini API key is not configured. Add GEMINI_API_KEY to enable image analysis.")
-        run = st.button(
-            "🔍 Analyze with Gemini Vision + RAG",
-            type="primary",
-            disabled=(image is None or not consent or not api_ready),
-        )
-
+            st.warning("Gemini API key is missing. Add GEMINI_API_KEY to enable analysis.")
+        run=st.button("🔍 Run image review + RAG",type="primary",disabled=(image is None or not consent or not api_ready),use_container_width=True)
     with right:
+        st.markdown("### 02 · Preprocessing and routing")
+        st.markdown('<div class="panel">✓ Image format and size validation<br>✓ EXIF orientation correction<br>✓ RGB normalization and resize<br>✓ Metadata-stripping re-encode<br>✓ Human / Animal / Plant domain routing</div>',unsafe_allow_html=True)
         if run and image is not None:
-            with st.spinner("Verifying image and retrieving relevant evidence…"):
+            with st.spinner("Checking image quality, reviewing visible features and retrieving references…"):
                 try:
-                    result = analyze_image(image, domain, context_query=context_query)
-                    st.session_state["last_result"] = result
-                    st.session_state["last_image"] = image.copy()
-                    st.session_state["last_domain"] = domain
+                    result=analyze_image(image,domain,context_query=context_query)
+                    st.session_state["last_result"]=result
+                    st.session_state["last_image"]=image.copy()
+                    st.session_state["last_domain"]=domain
+                    st.session_state["last_context"]=context_query
                     if save_requested and CAN_SAVE_HISTORY:
-                        record_id = save_history(domain, result, image)
-                        st.success(f"Analysis saved to local history (record #{record_id}).")
+                        record_id=save_history(domain,result,image)
+                        st.success(f"Saved analysis #{record_id}")
                 except Exception as exc:
-                    st.error(f"Analysis could not be completed: {exc}")
-                    result = None
+                    st.error(f"Analysis failed: {exc}")
+                    result=None
         else:
-            result = st.session_state.get("last_result")
-            if result and st.session_state.get("last_domain") != domain:
-                result = None
-
+            result=st.session_state.get("last_result")
+            if result and st.session_state.get("last_domain")!=domain:
+                result=None
         if result:
-            last_image = st.session_state.get("last_image", image)
-            render_result(result, last_image, st.session_state.get("last_domain", domain), include_review=True)
+            render_result(result,st.session_state.get("last_image",image),st.session_state.get("last_domain",domain),True)
 
-elif page == "AI Assistant":
-    st.subheader("BioVision guided assistant")
-    st.write(
-        "Ask about the current image review, evidence sources, image quality, safe next steps, "
-        "or how the application works."
-    )
-    domain = st.session_state.get("last_domain", "plant")
-    analysis = st.session_state.get("last_result")
+elif page=="AI Assistant":
+    st.markdown("### RAG + LLM guided assistant")
+    domain=st.session_state.get("last_domain","plant")
+    analysis=st.session_state.get("last_result")
+    st.caption(f"Current context domain: {domain.title()}")
     if "chat" not in st.session_state:
-        st.session_state.chat = []
+        st.session_state.chat=[]
     for message in st.session_state.chat:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
-    question = st.chat_input("Ask BioVision…")
+    question=st.chat_input("Ask about the observations, references or safe next steps…")
     if question:
-        st.session_state.chat.append({"role": "user", "content": question})
+        st.session_state.chat.append({"role":"user","content":question})
         with st.chat_message("user"):
             st.markdown(question)
         with st.chat_message("assistant"):
-            with st.spinner("Thinking…"):
+            with st.spinner("Retrieving references and preparing an answer…"):
                 try:
-                    answer = ask_assistant(question, domain, analysis)
+                    answer=ask_assistant(question,domain,analysis)
                 except Exception as exc:
-                    answer = f"Assistant unavailable: {exc}"
+                    answer=f"Assistant unavailable: {exc}"
                 st.markdown(answer)
-        st.session_state.chat.append({"role": "assistant", "content": answer})
+        st.session_state.chat.append({"role":"assistant","content":answer})
         if voice_on:
             get_assistant().speak(answer[:900])
 
-elif page == "Evaluation Lab":
-    st.subheader("Evaluation metrics — human-reviewed labels only")
-    reviews = load_reviews()
-    st.write(f"Reviewed image-label pairs: **{len(reviews)}**")
-    metrics = calculate_metrics(reviews)
-    if metrics:
-        columns = st.columns(4)
-        for column, key in zip(columns, ["accuracy", "precision_macro", "recall_macro", "f1_macro"]):
-            column.metric(key.replace("_", " ").title(), f"{metrics[key] * 100:.1f}%")
-        st.caption(
-            "Metrics measure agreement with the labels entered by reviewers. They are not "
-            "clinical accuracy, a certified benchmark, or evidence of diagnostic validity."
-        )
-        st.write("**Per-domain results**")
-        for domain_name, values in metrics.get("by_domain", {}).items():
-            with st.expander(f"{domain_name.title()} · {values['sample_count']} reviewed pairs"):
-                cols = st.columns(4)
-                for col, key in zip(cols, ["accuracy", "precision_macro", "recall_macro", "f1_macro"]):
-                    col.metric(key.replace("_", " ").title(), f"{values[key] * 100:.1f}%")
-        with st.expander("Class-level metrics"):
-            st.json(metrics.get("per_class", {}))
-    else:
-        st.info(
-            "At least two reviewed examples are required. Metrics remain unavailable rather "
-            "than being fabricated. Add independently reviewed labels after image analysis."
-        )
-    st.download_button(
-        "Download reviewed labels CSV",
-        data=export_reviews(),
-        file_name="biovision_reviewed_labels.csv",
-        mime="text/csv",
-    )
+elif page=="Analytics Dashboard":
+    render_dashboard()
 
-elif page == "History & Reports":
-    st.subheader("Analysis history and saved reports")
-    if not CAN_SAVE_HISTORY:
-        st.info(
-            "History is disabled on this public deployment because the app does not yet have "
-            "user accounts or per-user data isolation. Enable it only for a private/local instance."
-        )
+elif page=="Evaluation Lab":
+    st.markdown("### Model evaluation · reviewer-verified records")
+    reviews=load_reviews()
+    st.write(f"Reviewed image-label pairs: **{len(reviews)}**")
+    metrics=calculate_metrics(reviews)
+    if metrics:
+        cols=st.columns(4)
+        for col,key in zip(cols,["accuracy","precision_macro","recall_macro","f1_macro"]):
+            col.metric(key.replace("_"," ").title(),f"{metrics[key]*100:.1f}%")
+        st.caption(metrics["interpretation"])
+        with st.expander("Confusion matrix and per-class metrics"):
+            st.write("Labels:",metrics["labels"])
+            st.dataframe(pd.DataFrame(metrics["confusion_matrix"],index=metrics["labels"],columns=metrics["labels"]))
+            st.json(metrics.get("per_class",{}))
     else:
-        rows = history_rows()
+        st.info("At least two independently reviewed labels are required. Metrics are not invented.")
+    st.download_button("Download reviewed labels CSV",export_reviews(),"biovision_reviewed_labels.csv","text/csv")
+
+elif page=="History & Reports":
+    st.markdown("### Analysis history")
+    if not CAN_SAVE_HISTORY:
+        st.info("History is disabled on public hosting to avoid storing visitors' images in a shared database without accounts.")
+    else:
+        rows=history_rows()
         if rows:
-            st.dataframe(
-                [
-                    {
-                        "ID": row["id"],
-                        "Date": row["created"],
-                        "Domain": row["domain"],
-                        "Finding": row["finding"],
-                        "RAG IDs": row["refs"],
-                    }
-                    for row in rows
-                ],
-                use_container_width=True,
-                hide_index=True,
-            )
-            st.download_button(
-                "Export history CSV",
-                data=export_history_csv(),
-                file_name="biovision_history.csv",
-                mime="text/csv",
-            )
-            selected_id = st.selectbox(
-                "Open a saved analysis",
-                options=[row["id"] for row in rows],
-                format_func=lambda value: next(
-                    (
-                        f"#{row['id']} · {row['created']} · {row['domain']} · {row['finding']}"
-                        for row in rows if row["id"] == value
-                    ),
-                    str(value),
-                ),
-            )
-            record = get_history_record(selected_id)
+            st.dataframe([{"ID":r["id"],"Date":r["created"],"Domain":r["domain"],"Finding":r["finding"],"References":r["refs"]} for r in rows],use_container_width=True,hide_index=True)
+            st.download_button("Export history CSV",export_history_csv(),"biovision_history.csv","text/csv")
+            selected_id=st.selectbox("Open saved report",[r["id"] for r in rows])
+            record=get_history_record(selected_id)
             if record:
                 try:
-                    result = json.loads(record.get("result_json") or "{}")
-                    saved_image = Image.open(io.BytesIO(record["image"])).convert("RGB")
-                    if not result:
-                        st.warning("This is a legacy record. Its original full analysis was not stored.")
+                    result=json.loads(record.get("result_json") or "{}")
+                    saved=Image.open(io.BytesIO(record["image"])).convert("RGB")
+                    if result:
+                        st.image(saved,use_container_width=True)
+                        render_result(result,saved,record["domain"])
                     else:
-                        st.image(saved_image, caption=f"Saved image · record #{selected_id}", use_container_width=True)
-                        render_result(result, saved_image, record["domain"])
+                        st.warning("Legacy record does not contain the complete result.")
                 except Exception as exc:
-                    st.error(f"Could not restore this report: {exc}")
-            st.divider()
-            confirm_delete = st.checkbox("I understand this permanently deletes all locally saved history.")
-            if st.button("Delete all saved history", disabled=not confirm_delete):
-                deleted = clear_history()
-                st.success(f"Deleted {deleted} history record(s).")
+                    st.error(f"Could not restore report: {exc}")
+            confirm=st.checkbox("I understand this permanently deletes all local history.")
+            if st.button("Delete all history",disabled=not confirm):
+                st.success(f"Deleted {clear_history()} records.")
                 st.rerun()
         else:
             st.info("No saved analyses yet.")
 
-elif page == "Privacy & Safety":
-    st.subheader("Privacy, consent, and safe use")
-    st.markdown(
-        """
-        - Images are sent to Google's Gemini API when you choose to run an analysis.
-        - The app does not need names, addresses, patient identifiers, or account numbers. Do not upload them.
-        - Local history is optional and stores the processed image, analysis JSON, and retrieved reference details in SQLite.
-        - Public Render deployments disable shared history by default because this version does not implement user login or per-user isolation.
-        - Do not upload sensitive human or animal health images unless you have the appropriate consent and authority.
-        - Delete local history from the History & Reports page when it is no longer needed.
-        """
-    )
-    st.warning(
-        "This prototype is not intended for emergency decisions, diagnosis, prescribing, "
-        "treatment selection, or pesticide recommendations. Seek qualified professional advice."
-    )
-    st.markdown("[Google AI terms and privacy information](https://ai.google.dev/gemini-api/terms)")
+elif page=="Privacy & Safety":
+    st.markdown("### Privacy, consent and responsible use")
+    st.markdown("""
+    - Images are sent to Google's Gemini API only after the user chooses to run analysis and confirms permission.
+    - Avoid names, addresses, faces, patient identifiers and other unnecessary personal details.
+    - EXIF metadata is stripped from the image sent for analysis.
+    - Public-host history is disabled by default; SQLite is intended for local/private prototype use.
+    - Do not use this application for emergency decisions, diagnosis, prescriptions or pesticide selection.
+    - Human and animal concerns must be reviewed by qualified professionals.
+    """)
+    st.warning("A photo cannot reliably confirm or rule out a human or animal condition. Plant issues also require species, environment and local expert context.")
+    st.markdown("[Google Gemini API terms and privacy](https://ai.google.dev/gemini-api/terms)")
 
-elif page == "About":
-    st.subheader("How BioVision AI 2.0 works")
-    st.markdown(
-        """
-        1. **Image preparation:** validates file type and size, applies EXIF orientation, resizes large images, and strips metadata by re-encoding.
-        2. **Image review:** Gemini Vision checks the selected domain, image quality, and visible observations.
-        3. **Local RAG:** a transparent TF-IDF-style lexical ranker retrieves domain-relevant text from the local reference library.
-        4. **Grounded explanation:** Gemini receives the retrieved material and is instructed to separate observations, possibilities, and uncertainty.
-        5. **Visual overlay:** a local colour-deviation heuristic highlights outlier pixels. It is not disease segmentation.
-        6. **Evaluation:** metrics are calculated only from labels entered after human review.
-        """
-    )
-    st.info(
-        "The included reference library is small and educational. It is not a comprehensive "
-        "disease database. The application has no disease classifier, pretrained disease "
-        "weights, training dataset, or validated diagnostic model."
-    )
-    st.markdown("**Runtime configuration**")
-    st.code(
-        f"Model: {get_model_name()}\n"
-        f"Gemini key configured: {'Yes' if get_api_key() else 'No'}\n"
-        f"Local history enabled: {'Yes' if CAN_SAVE_HISTORY else 'No'}",
-        language="text",
-    )
+elif page=="About":
+    st.markdown("### Architecture and implementation status")
+    st.write("BioVision AI 2.0 is a separate, lightweight Streamlit application. It uses Gemini Vision plus a transparent local lexical reference retriever. It does not import BioVision 1's TensorFlow models or training datasets.")
+    st.markdown("""
+    | Diagram layer | Current implementation |
+    |---|---|
+    | User input | Image/camera, domain, subject, symptoms, affected part, optional soil/blood fields |
+    | Preprocessing | Validation, EXIF correction, resize, RGB conversion, metadata stripping |
+    | Domain routing | Human / animal / plant selection |
+    | AI analysis | Gemini multimodal image review |
+    | Verification | Domain relevance, image quality, local evidence trail |
+    | Known / unknown handling | Possible findings or explicit uncertainty; RAG context either way |
+    | Severity | Not validated; no numeric severity score |
+    | Knowledge layer | Local JSON references with source URLs; lexical ranking |
+    | Dashboard | Saved-history distribution/trend and reviewed-label metrics |
+    | Reporting | PDF and CSV export |
+    """)
+    st.info("Not yet implemented: trained CNN/EfficientNet classifier, CLIP embeddings, Grad-CAM, YOLO lesion segmentation, image-to-reference similarity, calibrated confidence, symptom-match percentages, vector database, cloud object storage and user authentication.")
+    st.code(f"Python runtime: 3.12\nGemini model: {get_model_name()}\nAPI key configured: {'Yes' if get_api_key() else 'No'}\nHistory enabled: {'Yes' if CAN_SAVE_HISTORY else 'No'}")
