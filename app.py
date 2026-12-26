@@ -106,7 +106,7 @@ def render_result(result: dict, image: Image.Image, domain: str, include_review:
         st.markdown("#### Visible observations")
         for item in result.get("visible_observations",[]) or ["No specific observations returned."]:
             st.write("• "+str(item))
-        st.markdown("#### Possible findings")
+        st.markdown("#### Best-supported finding")
         if findings:
             for finding in findings:
                 st.markdown(f"**{finding.get('name','Observation')}**")
@@ -134,7 +134,7 @@ def render_result(result: dict, image: Image.Image, domain: str, include_review:
         st.markdown("#### Severity")
         st.warning("Not clinically or agronomically graded. This version does not calculate a validated severity percentage.")
         st.markdown("#### Verification & matching")
-        st.write("Image-domain relevance is checked by Gemini. The optional Reference image similarity panel uses perceptual hashing on two images supplied in the current session; it reports visual resemblance only, not disease matching. No semantic image-embedding index or validated symptom-match score is configured.")
+        st.write("The AI returns one best-supported possible finding, or no disease name when evidence is insufficient. Image-domain relevance is checked by Gemini. The optional reference panel compares the uploaded image with a reference image supplied in this session using perceptual hashing. Its score is visual resemblance only—not disease probability, diagnostic confidence, or proof that the reference is verified. An automatically curated, independently verified disease-image library and semantic disease matcher are not yet configured.")
 
     with st.expander("Visual region overlay — experimental heuristic"):
         overlay, percentage, method = create_overlay(image, domain)
@@ -254,7 +254,7 @@ if page=="Overview":
     with a:
         st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · optional reference-image comparison · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
     with b:
-        st.markdown('<div class="panel"><div class="panel-title">Not claimed as implemented</div>Validated disease classifier · calibrated confidence · lesion segmentation · numeric image similarity · symptom-match percentage · clinical severity scoring</div>',unsafe_allow_html=True)
+        st.markdown('<div class="panel"><div class="panel-title">Current limitations</div>Independently verified disease-image library · semantic image embeddings · validated disease classifier · calibrated confidence · lesion segmentation · symptom-match percentage · clinical severity scoring</div>',unsafe_allow_html=True)
     st.info("Configure GEMINI_API_KEY in .env or Streamlit Secrets to enable AI analysis.")
 
 elif page=="Image Analysis":
