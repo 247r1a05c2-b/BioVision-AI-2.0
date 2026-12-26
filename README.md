@@ -1,149 +1,129 @@
 # BioVision AI 2.0
 
-BioVision AI 2.0 is a Python 3.12 / Streamlit educational image-review prototype for plant, human-skin, and animal images. It combines Gemini Vision with a small, transparent local text-reference library (RAG).
+**Multimodal educational image-review workspace for plants, humans, and animals.**
 
-> **Safety boundary:** BioVision is not a medical, veterinary, or agricultural diagnostic device. It cannot diagnose, rule out disease, estimate validated severity, prescribe treatment, or replace a qualified professional. Do not use it for emergencies or treatment decisions.
+This branch upgrades the Streamlit interface to a dark navy / electric-blue dashboard and adds structured user context, workflow overview, analytics, and Docker deployment support. The application remains an educational prototype; it is not a medical, veterinary, or agricultural diagnostic device.
 
-## What is included
+## What works in this version
 
-- Image upload and camera capture for plant, human, and animal domains.
-- Image type/size checks, EXIF orientation correction, image resizing, and metadata-stripping re-encoding before analysis.
-- Gemini Vision domain/quality review and structured visible observations.
-- Local, inspectable lexical RAG over \`knowledge_base/references.json\`; retrieved IDs, titles, content, and sources are included in reports.
-- Context text field to improve retrieval relevance.
-- Heuristic colour-outlier overlay, clearly labelled as a visual heuristic rather than disease segmentation.
-- Guided Gemini assistant with safety instructions.
-- Optional local text-to-speech extra.
-- SQLite history with schema migration, complete analysis JSON, retrieved reference details, image digest, and PDF restoration.
-- History is opt-in per analysis and disabled by default on Render/public hosting unless explicitly enabled.
-- PDF reports and CSV export.
-- Evaluation metrics based only on manually reviewed labels; results are agreement with the submitted review set, not validated diagnostic accuracy.
-- Automated unit tests and GitHub Actions CI.
+- Upload or camera capture for plant, human, and animal images.
+- Subject/species, symptoms, affected body/plant part, and optional context fields.
+- Optional soil/growing-medium field for plants and optional blood-type field for human/animal records (not used for inference).
+- Image format and size validation, EXIF orientation correction, RGB conversion, resizing, and metadata-stripping re-encoding.
+- Gemini Vision image review and structured visible observations.
+- Local lexical RAG over `knowledge_base/references.json`, with retrieved IDs, source titles, content, and source URLs.
+- Experimental colour-deviation overlay, clearly labelled as a heuristic and not disease segmentation.
+- AI assistant, PDF report, optional local voice helper, SQLite history, CSV export, and reviewer-entered evaluation metrics.
+- Dark navy / blue theme, workflow overview, and analytics dashboard.
+- Render Blueprint and Dockerfile for hosting.
 
-## Project history
+## Important: what is not implemented
 
-This repository is the separate BioVision AI 2.0 project. The original BioVision 1 project is not modified by this repository.
+The architecture illustration includes several advanced model features that are not present in the current source and must not be represented as working:
 
-1. **Original BioVision concept:** the earlier BioVision application included domain-specific screens and image workflows. Its classifier/training-dependent components are not carried into this version.
-2. **Hybrid prototype:** the Gemini/RAG hybrid was used as the starting point for a lighter implementation. Training pipelines, TensorFlow disease-classifier dependencies, bundled disease datasets, and pretrained disease weights were excluded.
-3. **BioVision AI 2.0 repository:** a separate repository was created with a Streamlit app, Gemini Vision, local reference retrieval, visual heuristic overlay, evaluation, PDF reports, voice helper, and SQLite history.
-4. **Hardening update:** history now stores complete result/evidence payloads with a migration for existing SQLite databases; upload handling, consent, privacy controls, report restoration, model fallback, RAG ranking, PDF escaping, domain-separated evaluation, CI, and Render configuration have been improved.
+- No trained CNN / EfficientNet disease classifier or validated classifier weights.
+- No CLIP image embeddings or image-to-reference similarity score.
+- No Grad-CAM explainability.
+- No YOLO lesion localization or verified affected-region segmentation.
+- No calibrated confidence percentage, symptom-match percentage, or validated severity percentage.
+- No FAISS/vector database; current retrieval is local lexical ranking.
+- No comprehensive external disease database.
+- No user authentication or per-user history isolation.
 
-## Requirements
-
-- Python 3.12
-- Gemini API key from Google AI Studio
-- Internet access when calling Gemini
-- No local disease-model training or pretrained disease weights are required
+The dashboard explicitly labels these limitations. Metrics in Evaluation Lab are calculated only from independently reviewed labels; they are not clinical or diagnostic accuracy.
 
 ## Windows / Anaconda Prompt setup
 
-From the repository folder:
+Python 3.12 is recommended.
 
-\`\`\`bat
+```bat
 conda create -n biovision python=3.12 -y
 conda activate biovision
+git clone -b upgrade/dark-blue-multimodal-dashboard https://github.com/247r1a05c2-b/BioVision-AI-2.0.git
+cd BioVision-AI-2.0
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-\`\`\`
+copy .env.example .env
+```
 
-Create a local \`.env\` file from \`.env.example\`, then put your own key only in that local file:
+Open `.env` and add your private Gemini API key:
 
-\`\`\`env
+```env
 GEMINI_API_KEY=your_private_key
 GEMINI_MODEL=gemini-2.5-flash
 BIOVISION_ENABLE_HISTORY=true
-\`\`\`
+```
 
-The \`.env\` file is ignored by Git. Never commit API keys, paste them into source files, or share them in screenshots.
+Run locally:
 
-Run:
-
-\`\`\`bat
+```bat
 python -m streamlit run app.py
-\`\`\`
+```
 
-Alternatively, use Streamlit Secrets in \`.streamlit/secrets.toml\`:
+Open http://localhost:8501.
 
-\`\`\`toml
-GEMINI_API_KEY = "your_private_key"
+Never commit `.env`, API keys, private images, or local databases.
+
+## Deploy as a public webpage
+
+### Option 1 — Streamlit Community Cloud
+
+1. Sign in at https://share.streamlit.io/.
+2. Select this GitHub repository.
+3. Choose branch `upgrade/dark-blue-multimodal-dashboard`.
+4. Set the main file path to `app.py`.
+5. In App settings → Secrets, add:
+
+```toml
+GEMINI_API_KEY = "your-private-key"
 GEMINI_MODEL = "gemini-2.5-flash"
-BIOVISION_ENABLE_HISTORY = true
-\`\`\`
+BIOVISION_ENABLE_HISTORY = false
+```
 
-The example secrets file contains only placeholders and is safe to commit.
+6. Deploy. Streamlit will provide a public `*.streamlit.app` URL.
+
+### Option 2 — Render
+
+1. Create a new Blueprint at https://render.com/.
+2. Connect this repository and select branch `upgrade/dark-blue-multimodal-dashboard`.
+3. Render reads `render.yaml`.
+4. Add `GEMINI_API_KEY` in the service environment.
+5. Deploy and inspect the build logs.
+
+The free service may sleep and its local filesystem is ephemeral. Public history is disabled by default.
+
+### Option 3 — Docker / any container host
+
+```bash
+docker build -t biovision-ai .
+docker run --rm -p 8501:8501 -e GEMINI_API_KEY="your-private-key" biovision-ai
+```
+
+Open http://localhost:8501. The Dockerfile listens on the platform-provided `PORT` when deployed.
 
 ## Configuration
 
-| Variable | Purpose | Default |
-|---|---|---|
-| \`GEMINI_API_KEY\` | Private Google Gemini API key | Required for AI features |
-| \`GEMINI_MODEL\` | Gemini model name | \`gemini-2.5-flash\` |
-| \`BIOVISION_ENABLE_HISTORY\` | Enable server-side SQLite history | Enabled locally; disabled on Render |
-| \`BIOVISION_DATA_DIR\` | Directory for SQLite and reviewed labels | Project \`database/\` folder |
-| \`BIOVISION_MAX_UPLOAD_MB\` | Maximum uploaded image size | 15 MB |
-| \`BIOVISION_MAX_IMAGE_SIDE\` | Maximum image width/height after preparation | 1600 px |
-
-The application attempts a secondary model only when the configured model is not found. Quota, permission, and API-key errors are not hidden by model fallback.
-
-## Deploy on Render
-
-Render is the recommended host for this Streamlit/Python application. Vercel is designed primarily for frontend and serverless workloads and is not the straightforward native host for a persistent Streamlit server.
-
-1. Push this repository to GitHub.
-2. In Render, create a new Blueprint and select this repository.
-3. Render reads \`render.yaml\` and creates the web service.
-4. In the service environment settings, add \`GEMINI_API_KEY\` with your private key.
-5. Optionally set \`GEMINI_MODEL\` to a model enabled for your Google AI Studio project.
-6. Deploy and check the service logs.
-
-The included Render configuration disables server-side image history by default. The free instance may sleep and its filesystem is ephemeral. Do not enable shared history on a public service without authentication, per-user data isolation, a retention policy, and persistent storage. If durable history is required, add a managed database and private object storage as a separate production phase.
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Private Gemini API key |
+| `GEMINI_MODEL` | Gemini model name; default `gemini-2.5-flash` |
+| `BIOVISION_ENABLE_HISTORY` | Local SQLite history; keep false on public multi-user hosting |
+| `BIOVISION_DATA_DIR` | Optional path for database and reviewed labels |
+| `BIOVISION_MAX_UPLOAD_MB` | Maximum image upload size |
+| `BIOVISION_MAX_IMAGE_SIDE` | Maximum prepared image side length |
 
 ## Tests
 
-\`\`\`bat
+```bat
 python -m unittest discover -s tests -v
-\`\`\`
+```
 
-Tests cover retrieval, invalid domains, overlay semantics, reviewed-label metrics, and JSON parsing. CI runs these tests on Python 3.12. Live Gemini integration requires a private API key and is intentionally not part of CI.
+Live Gemini requests require a private API key and are not part of automated tests.
 
-## Architecture
+## Privacy and safety
 
-\`\`\`text
-BioVision-AI-2.0/
-├── app.py
-├── utils/
-│   ├── vision_rag.py
-│   ├── visual_analysis.py
-│   ├── evaluation.py
-│   ├── report_generator.py
-│   ├── storage.py
-│   └── voice.py
-├── knowledge_base/
-│   └── references.json
-├── tests/
-│   └── test_core.py
-├── .github/workflows/ci.yml
-├── render.yaml
-├── requirements.txt
-└── requirements-voice.txt
-\`\`\`
+Images are sent to Google's Gemini API when the user requests analysis and confirms permission. Avoid uploading identifiable or sensitive images. The app is not intended for emergency decisions, diagnosis, prescribing, treatment selection, or pesticide recommendations. Seek qualified professional assessment.
 
-## Known limitations and production roadmap
+## Project separation
 
-- The current reference library is small (six initial entries) and is not a comprehensive disease knowledge base. It must be expanded with verified, licensed, domain-reviewed sources and update/version metadata.
-- Retrieval is local lexical ranking, not embedding-based semantic search. It does not perform image-to-reference similarity.
-- Gemini is a general multimodal model, not a validated diagnostic model. Outputs can be inaccurate, biased, or inconsistent.
-- The visual overlay detects local colour deviations only. It is not a lesion detector, segmentation mask, infection map, or severity estimate.
-- The current app does not include user authentication, role-based access, per-user data isolation, audit logging, rate limiting, or formal consent management. Public history is therefore disabled by default.
-- SQLite is suitable for local/private prototype use. Multi-user production needs a managed database, private object storage, access control, backups, retention/deletion workflows, and monitoring.
-- Human/animal use requires qualified clinical review, representative validation, privacy/security assessment, and applicable regulatory review before any real-world diagnostic claim.
-- Plant recommendations require local species, crop, geography, and growing-condition context; pesticide decisions must follow local rules and qualified advice.
-
-## Privacy
-
-When analysis is run, the selected image and prompt are sent to Google's Gemini API. The app re-encodes images to strip EXIF metadata, but users should still avoid uploading identifiable or sensitive images unless they have appropriate consent and authority. Review Google's current Gemini API terms and privacy documentation before deployment.
-
-## License
-
-No license is currently declared. Add an explicit license before accepting external contributions or redistributing the project.
+BioVision AI 2.0 remains a separate lightweight project. It does not modify BioVision 1 and does not pull in BioVision 1's TensorFlow training stack or synthetic placeholder datasets.

@@ -168,6 +168,8 @@ Return ONLY JSON with keys:
  "visible_observations": ["visible features only"],
  "possible_findings": [{{"name":"possible explanation or neutral observation","supporting_visual_evidence":"visible evidence","caution":"what cannot be established"}}],
  "recommended_next_steps": ["safe non-prescriptive next step"],
+ "disease_information": {"description":"brief educational context or empty when unsupported","common_causes":["qualified possible cause"],"risk_factors":["contextual risk factor"]},
+ "preventive_guidance": ["general non-prescriptive prevention step"],
  "limitations": ["important uncertainty"],
  "used_reference_ids": ["exact IDs that genuinely informed the answer"]
 }}
@@ -187,8 +189,16 @@ Rules: if irrelevant or poor quality, possible_findings must be empty. Never giv
     quality = str(result.get("image_quality", "limited")).lower()
     result["image_quality"] = quality if quality in {"good", "limited", "poor"} else "limited"
     result["verification_reason"] = str(result.get("verification_reason", ""))[:1000]
-    for key in ("visible_observations", "recommended_next_steps", "limitations"):
+    for key in ("visible_observations", "recommended_next_steps", "preventive_guidance", "limitations"):
         result[key] = _clean_list(result.get(key))
+    info = result.get("disease_information", {})
+    if not isinstance(info, dict):
+        info = {}
+    result["disease_information"] = {
+        "description": str(info.get("description", ""))[:1200],
+        "common_causes": _clean_list(info.get("common_causes"), 6),
+        "risk_factors": _clean_list(info.get("risk_factors"), 6),
+    }
     allowed = {str(x.get("id")) for x in refs}
     result["used_reference_ids"] = [x for x in _clean_list(result.get("used_reference_ids"), 10) if x in allowed]
     findings = result.get("possible_findings", [])
