@@ -266,6 +266,9 @@ elif page=="Image Analysis":
         subject_label = {"plant":"Plant / crop name","human":"Person / affected subject name (avoid personal identifiers)","animal":"Animal species / breed"}[domain]
         subject_name=st.text_input(subject_label,placeholder={"plant":"e.g. Tomato, Rose, Mango","human":"e.g. Adult / child (do not enter a person's name)","animal":"e.g. Dog, Cat, Cow"}[domain])
         st.caption("Required: choose a domain, enter the species / subject type, and upload a clear image. All other details are optional.")
+        symptoms = ""
+        affected_part = ""
+        extra = ""
         with st.expander("Add optional details (only if known or relevant)"):
             symptoms=st.text_area("Symptoms / visible changes (optional)",placeholder="Only add details that may help distinguish similar conditions…",height=85,max_chars=1000)
             affected_part=st.text_input("Affected area / plant part (optional)",placeholder="e.g. leaf, stem, skin, paw")
@@ -278,10 +281,6 @@ elif page=="Image Analysis":
                 age_group=st.selectbox("Animal age group (optional)",["Not provided","Young","Adult","Senior"])
                 if age_group != "Not provided":
                     extra += f"Age group: {age_group}. "
-        if "symptoms" not in locals():
-            symptoms=""
-            affected_part=""
-            extra=""
         upload=st.file_uploader(f"Upload image · JPG / PNG / WEBP · max {MAX_UPLOAD_MB} MB",type=["jpg","jpeg","png","webp"])
         camera=st.camera_input("Or capture an image")
         selected=upload or camera
@@ -310,7 +309,7 @@ elif page=="Image Analysis":
                     st.error(f"Could not compare the two images: {exc}")
 
         context_query=" ".join(x for x in [
-            ff"Subject/species: {subject_name}" if subject_name.strip() else "",
+            f"Subject/species: {subject_name}" if subject_name.strip() else "",
             f"Optional symptoms: {symptoms}" if symptoms.strip() else "",
             f"Optional affected part: {affected_part}" if affected_part.strip() else "",
             extra,
