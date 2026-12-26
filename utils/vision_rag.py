@@ -189,7 +189,7 @@ Return ONLY JSON with keys:
  "visible_observations": ["visible features only"],
  "possible_findings": [{{"name":"possible explanation or neutral observation","supporting_visual_evidence":"visible evidence","caution":"what cannot be established"}}],
  "recommended_next_steps": ["safe non-prescriptive next step"],
- "disease_information": {"description":"brief educational context or empty when unsupported","common_causes":["qualified possible cause"],"risk_factors":["contextual risk factor"]},
+ "disease_information": {{"description":"brief educational context or empty when unsupported","common_causes":["qualified possible cause"],"risk_factors":["contextual risk factor"]}},
  "preventive_guidance": ["general non-prescriptive prevention step"],
  "limitations": ["important uncertainty"],
  "used_reference_ids": ["exact IDs that genuinely informed the answer"]
