@@ -13,6 +13,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from utils.vision_rag import analyze_image, get_api_key, get_model_name, ask_assistant
 from utils.visual_analysis import create_overlay
+from utils.image_similarity import compare_images
 from utils.evaluation import add_review, calculate_metrics, load_reviews, export_reviews
 from utils.report_generator import build_pdf
 from utils.storage import (
@@ -133,7 +134,7 @@ def render_result(result: dict, image: Image.Image, domain: str, include_review:
         st.markdown("#### Severity")
         st.warning("Not clinically or agronomically graded. This version does not calculate a validated severity percentage.")
         st.markdown("#### Verification & matching")
-        st.write("Image-domain relevance is checked by Gemini. Numeric image similarity and symptom-match percentages are not available because no validated reference-image embedding index or symptom-scoring dataset is configured.")
+        st.write("Image-domain relevance is checked by Gemini. The optional Reference image similarity panel uses perceptual hashing on two images supplied in the current session; it reports visual resemblance only, not disease matching. No semantic image-embedding index or validated symptom-match score is configured.")
 
     with st.expander("Visual region overlay — experimental heuristic"):
         overlay, percentage, method = create_overlay(image, domain)
@@ -232,7 +233,7 @@ if page=="Overview":
     st.write("Open **Image Analysis** to upload a photo or use your camera. Select the correct domain and provide context before requesting an AI review.")
     a,b=st.columns(2)
     with a:
-        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
+        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · perceptual reference-image comparison · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
     with b:
         st.markdown('<div class="panel"><div class="panel-title">Not claimed as implemented</div>Validated disease classifier · calibrated confidence · lesion segmentation · numeric image similarity · symptom-match percentage · clinical severity scoring</div>',unsafe_allow_html=True)
     st.info("Configure GEMINI_API_KEY in .env or Streamlit Secrets to enable AI analysis.")
@@ -262,6 +263,23 @@ elif page=="Image Analysis":
                 st.image(image,caption="Prepared image · orientation corrected · metadata stripped",use_container_width=True)
             except ValueError as exc:
                 st.error(str(exc))
+        with st.expander("Reference image similarity · optional"):
+            st.caption("Compare the uploaded photo with a reference image you supply. This uses perceptual hashing and reports visual resemblance only; it does not verify a disease or prove that a reference is medically trusted.")
+            reference_file = st.file_uploader("Upload a reference image", type=["jpg", "jpeg", "png", "webp"], key="reference_image")
+            reference_source = st.text_input("Reference source / URL (optional)", placeholder="Institution, publication, or source URL")
+            if image is not None and reference_file is not None:
+                try:
+                    reference_image = prepare_image(reference_file)
+                    comparison = compare_images(image, reference_image)
+                    st.image([image, reference_image], caption=["Uploaded image", "Reference image"], use_container_width=True)
+                    st.metric("Perceptual visual similarity", f"{comparison['similarity_percent']:.1f}%")
+                    st.caption(f"Method: {comparison['method']} · Hamming distance: {comparison['hamming_distance']}/64")
+                    st.info(comparison["interpretation"])
+                    if reference_source.strip():
+                        st.caption("Reference supplied by user: " + reference_source.strip())
+                except Exception as exc:
+                    st.error(f"Could not compare the two images: {exc}")
+
         context_query=" ".join(x for x in [
             f"Subject: {subject_name}" if subject_name.strip() else "",
             f"Symptoms: {symptoms}" if symptoms.strip() else "",
@@ -401,12 +419,12 @@ elif page=="About":
     | Preprocessing | Validation, EXIF correction, resize, RGB conversion, metadata stripping |
     | Domain routing | Human / animal / plant selection |
     | AI analysis | Gemini multimodal image review |
-    | Verification | Domain relevance, image quality, local evidence trail |
+    | Verification | Domain relevance, image quality, local evidence trail, optional pHash visual comparison against a user-supplied reference image |
     | Known / unknown handling | Possible findings or explicit uncertainty; RAG context either way |
     | Severity | Not validated; no numeric severity score |
     | Knowledge layer | Local JSON references with source URLs; lexical ranking |
     | Dashboard | Saved-history distribution/trend and reviewed-label metrics |
     | Reporting | PDF and CSV export |
     """)
-    st.info("Not yet implemented: trained CNN/EfficientNet classifier, CLIP embeddings, Grad-CAM, YOLO lesion segmentation, image-to-reference similarity, calibrated confidence, symptom-match percentages, vector database, cloud object storage and user authentication.")
+    st.info("Not yet implemented: trained CNN/EfficientNet classifier, CLIP semantic embeddings, Grad-CAM, YOLO lesion segmentation, clinically meaningful disease-image matching, calibrated confidence, validated symptom-match percentages, vector database, cloud object storage and user authentication.")
     st.code(f"Python runtime: 3.12\nGemini model: {get_model_name()}\nAPI key configured: {'Yes' if get_api_key() else 'No'}\nHistory enabled: {'Yes' if CAN_SAVE_HISTORY else 'No'}")

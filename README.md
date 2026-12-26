@@ -11,6 +11,7 @@ This branch upgrades the Streamlit interface to a dark navy / electric-blue dash
 - Optional soil/growing-medium field for plants and optional blood-type field for human/animal records (not used for inference).
 - Image format and size validation, EXIF orientation correction, RGB conversion, resizing, and metadata-stripping re-encoding.
 - Gemini Vision image review and structured visible observations.
+- Optional perceptual-hash comparison between an uploaded image and a user-supplied reference image, with a transparent visual-similarity score and method disclosure.
 - Local lexical RAG over `knowledge_base/references.json`, with retrieved IDs, source titles, content, and source URLs.
 - Experimental colour-deviation overlay, clearly labelled as a heuristic and not disease segmentation.
 - AI assistant, PDF report, optional local voice helper, SQLite history, CSV export, and reviewer-entered evaluation metrics.
@@ -22,7 +23,7 @@ This branch upgrades the Streamlit interface to a dark navy / electric-blue dash
 The architecture illustration includes several advanced model features that are not present in the current source and must not be represented as working:
 
 - No trained CNN / EfficientNet disease classifier or validated classifier weights.
-- No CLIP image embeddings or image-to-reference similarity score.
+- No CLIP image embeddings or semantic disease-image similarity score. The optional pHash tool measures visual resemblance only between two images supplied in the current session.
 - No Grad-CAM explainability.
 - No YOLO lesion localization or verified affected-region segmentation.
 - No calibrated confidence percentage, symptom-match percentage, or validated severity percentage.
@@ -30,7 +31,7 @@ The architecture illustration includes several advanced model features that are 
 - No comprehensive external disease database.
 - No user authentication or per-user history isolation.
 
-The dashboard explicitly labels these limitations. Metrics in Evaluation Lab are calculated only from independently reviewed labels; they are not clinical or diagnostic accuracy.
+The dashboard explicitly labels these limitations. The reference-image comparison requires the user to provide a reference image and source; no trusted image collection is bundled. Metrics in Evaluation Lab are calculated only from independently reviewed labels; they are not clinical or diagnostic accuracy.
 
 ## Windows / Anaconda Prompt setup
 
