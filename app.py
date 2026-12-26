@@ -443,7 +443,7 @@ elif page=="Dataset & Validation":
             "Domain": source.get("domain"),
             "Dataset": source.get("title"),
             "Labels": source.get("label_type"),
-            "Images": source.get("image_count") or "Not specified",
+            "Images": str(source.get("image_count") or "Not specified"),
             "Licence": source.get("license"),
             "Status": source.get("status"),
             "Source": source.get("url"),
