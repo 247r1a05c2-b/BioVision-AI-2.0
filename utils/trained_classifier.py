@@ -1,10 +1,6 @@
-"""Optional trained image classifier loader. Missing checkpoints are reported, never simulated."""
+"""Optional trained classifier loader; PyTorch is imported only when a checkpoint exists."""
 from pathlib import Path
 import os
-import torch
-from torch import nn
-from torchvision import models,transforms
-
 ROOT=Path(__file__).resolve().parents[1]
 MODEL_DIR=Path(os.getenv("BIOVISION_MODEL_DIR",str(ROOT/"models")))
 
@@ -12,6 +8,12 @@ def predict_domain(image,domain,top_k=3):
     path=MODEL_DIR/domain/"best_model.pt"
     if not path.is_file():
         return {"available":False,"message":f"No trained {domain} checkpoint found. Train it using training/README.md."}
+    try:
+        import torch
+        from torch import nn
+        from torchvision import models,transforms
+    except ImportError:
+        return {"available":False,"message":"A trained checkpoint exists, but optional PyTorch dependencies are not installed in this runtime."}
     ck=torch.load(path,map_location="cpu",weights_only=False)
     classes=ck.get("classes",[])
     if not classes: return {"available":False,"message":"Checkpoint has no class labels."}
