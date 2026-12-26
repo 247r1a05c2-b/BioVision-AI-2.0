@@ -220,7 +220,7 @@ def render_dashboard():
 
 st.sidebar.markdown("## 🧬 BioVision AI")
 st.sidebar.caption("MULTIMODAL ANALYSIS WORKSPACE")
-page=st.sidebar.radio("Navigation",["Overview","Image Analysis","AI Assistant","Analytics Dashboard","Evaluation Lab","History & Reports","Privacy & Safety","About"])
+page=st.sidebar.radio("Navigation",["Overview","Image Analysis","AI Assistant","Analytics Dashboard","Evaluation Lab","Dataset & Validation","History & Reports","Privacy & Safety","About"])
 selected_domain = st.sidebar.selectbox(
     "Choose analysis domain",
     ["plant", "human", "animal"],
@@ -417,6 +417,46 @@ elif page=="Evaluation Lab":
     else:
         st.info("At least two independently reviewed labels are required. Metrics are not invented.")
     st.download_button("Download reviewed labels CSV",export_reviews(),"biovision_reviewed_labels.csv","text/csv")
+
+elif page=="Dataset & Validation":
+    st.markdown("### Dataset provenance register")
+    catalog_path = ROOT / "data" / "reference_catalog.json"
+    try:
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except Exception:
+        catalog = {"sources": []}
+    catalog_rows = []
+    for source in catalog.get("sources", []):
+        catalog_rows.append({
+            "Domain": source.get("domain"),
+            "Dataset": source.get("title"),
+            "Labels": source.get("label_type"),
+            "Images": source.get("image_count") or "Not specified",
+            "Licence": source.get("license"),
+            "Status": source.get("status"),
+            "Source": source.get("url"),
+        })
+    if catalog_rows:
+        st.dataframe(pd.DataFrame(catalog_rows), use_container_width=True, hide_index=True)
+    st.warning("A listed source is not automatically imported, licensed for redistribution, expert-approved, or suitable for every disease task. Read docs/DATA_GOVERNANCE.md before use.")
+    st.markdown("### Independent benchmark")
+    benchmark_path = ROOT / "benchmark_metrics.json"
+    if benchmark_path.is_file():
+        try:
+            metrics = json.loads(benchmark_path.read_text(encoding="utf-8"))
+            st.write(f"Status: {metrics.get('status')} · held-out test rows: {metrics.get('n_test')}")
+            cols = st.columns(4)
+            for col, key in zip(cols, ["accuracy", "precision_macro", "recall_macro", "f1_macro"]):
+                col.metric(key.replace("_", " ").title(), f"{metrics[key]*100:.2f}%")
+            st.caption(metrics.get("warning", "See docs/BENCHMARK_PROTOCOL.md for the evaluation protocol."))
+        except Exception as exc:
+            st.error("Benchmark file could not be read: " + str(exc))
+    else:
+        st.info("No independently labelled, adjudicated held-out benchmark is installed. Accuracy, precision, recall and F1 are therefore not reported.")
+    st.markdown("### Segmentation readiness")
+    checkpoint = os.getenv("BIOVISION_SEGMENTATION_MODEL", str(ROOT / "models" / "lesion_segmenter.pt"))
+    st.write("Segmentation checkpoint:", "Installed" if Path(checkpoint).is_file() else "Not installed")
+    st.caption("A checkpoint must be trained and independently evaluated against domain-specific pixel masks. See docs/SEGMENTATION.md.")
 
 elif page=="History & Reports":
     st.markdown("### Analysis history")
