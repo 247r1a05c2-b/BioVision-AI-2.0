@@ -422,7 +422,8 @@ elif page=="History & Reports":
             record=get_history_record(selected_id,OWNER_ID)
             if record:
                 try:
-                    result=json.loads(record.get("result_json") or "{}")
+                    stored_result=record.get("result_json") or "{}"
+                    result=stored_result if isinstance(stored_result,dict) else json.loads(stored_result)
                     saved=Image.open(io.BytesIO(record["image"])).convert("RGB")
                     if result:
                         st.image(saved,use_container_width=True)
