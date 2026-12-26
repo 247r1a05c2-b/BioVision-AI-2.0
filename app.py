@@ -20,7 +20,7 @@ from utils.evaluation import add_review, calculate_metrics, load_reviews, export
 from utils.report_generator import build_pdf
 from utils.storage import (
     init_db, history_enabled, save_history, history_rows,
-    get_history_record, clear_history, export_history_csv,
+    get_history_record, clear_history, export_history_csv, upsert_user,
 )
 from utils.voice import get_assistant, render_voice_controls
 
@@ -66,6 +66,7 @@ footer{visibility:hidden}
 AUTH_IDENTITY = render_auth_gate()
 if AUTH_IDENTITY["authenticated"]:
     OWNER_ID = AUTH_IDENTITY["owner_id"]
+    upsert_user(OWNER_ID, AUTH_IDENTITY["email"], AUTH_IDENTITY["name"])
 else:
     if "biovision_owner_id" not in st.session_state:
         st.session_state["biovision_owner_id"] = uuid.uuid4().hex
