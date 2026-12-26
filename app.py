@@ -13,7 +13,8 @@ import streamlit as st
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from utils.vision_rag import analyze_image, get_api_key, get_model_name, ask_assistant
-from utils.visual_analysis import create_overlay
+from utils.segmentation import segment_region
+from utils.auth import identity, render_auth_gate
 from utils.image_similarity import compare_images
 from utils.evaluation import add_review, calculate_metrics, load_reviews, export_reviews
 from utils.report_generator import build_pdf
@@ -62,9 +63,13 @@ footer{visibility:hidden}
 </style>
 """, unsafe_allow_html=True)
 
-if "biovision_owner_id" not in st.session_state:
-    st.session_state["biovision_owner_id"] = uuid.uuid4().hex
-OWNER_ID = st.session_state["biovision_owner_id"]
+AUTH_IDENTITY = render_auth_gate()
+if AUTH_IDENTITY["authenticated"]:
+    OWNER_ID = AUTH_IDENTITY["owner_id"]
+else:
+    if "biovision_owner_id" not in st.session_state:
+        st.session_state["biovision_owner_id"] = uuid.uuid4().hex
+    OWNER_ID = "session:" + st.session_state["biovision_owner_id"]
 init_db()
 CAN_SAVE_HISTORY = history_enabled()
 
@@ -140,10 +145,13 @@ def render_result(result: dict, image: Image.Image, domain: str, include_review:
         st.markdown("#### Verification & matching")
         st.write("The AI returns one best-supported possible finding, or no disease name when evidence is insufficient. Image-domain relevance is checked by Gemini. The optional reference panel compares the uploaded image with a reference image supplied in this session using perceptual hashing. Its score is visual resemblance only—not disease probability, diagnostic confidence, or proof that the reference is verified. An automatically curated, independently verified disease-image library and semantic disease matcher are not yet configured.")
 
-    with st.expander("Visual region overlay — experimental heuristic"):
-        overlay, percentage, method = create_overlay(image, domain)
-        st.image(overlay, caption="Colour-deviation overlay only; not a disease segmentation mask.", use_container_width=True)
-        st.metric("Pixels flagged by visual heuristic", f"{percentage:.1f}%")
+    with st.expander("Disease-region segmentation"):
+        overlay, percentage, method = segment_region(image, domain)
+        if overlay is not None:
+            st.image(overlay, caption="Predicted region from the installed segmentation checkpoint.", use_container_width=True)
+            st.metric("Pixels in predicted mask", f"{percentage:.1f}%")
+        else:
+            st.info("No validated segmentation mask is available for this image.")
         st.caption(method)
     with st.expander("RAG evidence and source trail", expanded=True):
         render_evidence(result)
@@ -323,7 +331,7 @@ elif page=="Image Analysis":
         if CAN_SAVE_HISTORY:
             save_requested=st.checkbox("Save this analysis to your session history (includes the image)",value=False)
         else:
-            st.caption("Cloud history is enabled and scoped to this active browser session. Use a private device and avoid highly sensitive images.")
+            st.caption("History is scoped to your signed-in OIDC subject." if AUTH_IDENTITY["authenticated"] else "Demo mode: history is scoped to this browser session. Sign-in is not configured; do not treat this as a private account.")
         api_ready=bool(get_api_key())
         if not api_ready:
             st.warning("Gemini API key is missing. Add GEMINI_API_KEY to enable analysis.")
@@ -445,7 +453,7 @@ elif page=="Privacy & Safety":
     - Images are sent to Google's Gemini API only after the user chooses to run analysis and confirms permission.
     - Avoid names, addresses, faces, patient identifiers and other unnecessary personal details.
     - EXIF metadata is stripped from the image sent for analysis.
-    - Saved records use PostgreSQL and are scoped to the active browser session. This is not a personal account login; session history may not be available after the browser session ends.
+    - When OIDC is configured and enabled, saved records are scoped to the authenticated provider subject. Without sign-in, demo history is scoped only to the active browser session.
     - Do not use this application for emergency decisions, diagnosis, prescriptions or pesticide selection.
     - Human and animal concerns must be reviewed by qualified professionals.
     """)
@@ -469,5 +477,5 @@ elif page=="About":
     | Dashboard | Saved-history distribution/trend and reviewed-label metrics |
     | Reporting | PDF and CSV export |
     """)
-    st.info("Not yet implemented: trained CNN/EfficientNet classifier, CLIP semantic embeddings, Grad-CAM, YOLO lesion segmentation, clinically meaningful disease-image matching, calibrated confidence, validated symptom-match percentages, vector database, cloud object storage and user authentication.")
+    st.info("Production prerequisites: configure OIDC credentials and require sign-in; install a domain-validated segmentation checkpoint; import audited datasets with licences; obtain expert-reviewed guidance; and run an independent held-out benchmark. The repository includes governance and evaluation tooling, not fabricated model results.")
     st.code(f"Python runtime: 3.12\nGemini model: {get_model_name()}\nAPI key configured: {'Yes' if get_api_key() else 'No'}\nHistory enabled: {'Yes' if CAN_SAVE_HISTORY else 'No'}")
