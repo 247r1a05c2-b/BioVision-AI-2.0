@@ -12,7 +12,7 @@ import plotly.express as px
 import streamlit as st
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from utils.vision_rag import analyze_image, get_api_key, get_model_name, ask_assistant
+from utils.vision_rag import analyze_image, get_api_key, get_model_name, ask_assistant, test_gemini_connection, load_knowledge_base
 from utils.segmentation import segment_region
 from utils.auth import identity, render_auth_gate
 from utils.image_similarity import compare_images
@@ -207,7 +207,7 @@ def render_dashboard():
             st.plotly_chart(fig, use_container_width=True)
             st.caption("Counts reflect this application's saved analysis history only; they are not disease prevalence or population statistics.")
     else:
-        st.info("No saved history is available. On public hosting, history is disabled by default until user authentication and data isolation are implemented.")
+        st.info("No saved history is available for this account/session yet.")
     metrics=calculate_metrics(reviews)
     if metrics:
         st.markdown("#### Human-reviewed evaluation")
@@ -265,10 +265,22 @@ if page=="Overview":
     render_voice_controls(guide, key="overview_guide")
     a,b=st.columns(2)
     with a:
-        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Image upload and camera · Gemini Vision · local lexical RAG · optional reference-image comparison · heuristic overlay · PDF reports · voice helper · reviewed-label metrics</div>',unsafe_allow_html=True)
+        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Gemini Vision · local evidence retrieval (RAG) · follow-up LLM assistant · image upload and camera · PDF reports · voice helper · PostgreSQL history · evaluation and review tools</div>',unsafe_allow_html=True)
     with b:
-        st.markdown('<div class="panel"><div class="panel-title">Current limitations</div>Independently verified disease-image library · semantic image embeddings · validated disease classifier · calibrated confidence · lesion segmentation · symptom-match percentage · clinical severity scoring</div>',unsafe_allow_html=True)
-    st.info("Configure GEMINI_API_KEY in .env or Streamlit Secrets to enable AI analysis.")
+        st.markdown('<div class="panel"><div class="panel-title">Validation still required</div>Verified disease-image corpus · trained segmentation weights · independent benchmark · expert-approved guidance · Google account credentials for private sign-in</div>',unsafe_allow_html=True)
+    kb_count = len(load_knowledge_base())
+    st.caption(f"RAG knowledge base: {kb_count} curated reference records · configured Gemini model: {get_model_name()}")
+    if get_api_key():
+        st.success("Gemini API key is present in the server environment. Run a connection check before image analysis.")
+        if st.button("Test Gemini API connection", key="test_gemini_connection"):
+            with st.spinner("Testing Gemini API without sending an image…"):
+                try:
+                    health = test_gemini_connection()
+                    st.success(f"{health['message']} Active model: {health['model']}")
+                except Exception as exc:
+                    st.error(f"Gemini connection test failed: {exc}")
+    else:
+        st.error("GEMINI_API_KEY is not configured. Add it to Render environment variables to enable image analysis and the AI assistant.")
 
 elif page=="Image Analysis":
     st.markdown("### 01 · User input layer")
