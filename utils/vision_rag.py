@@ -173,7 +173,7 @@ Return ONLY JSON with keys:
  "limitations": ["important uncertainty"],
  "used_reference_ids": ["exact IDs that genuinely informed the answer"]
 }}
-Rules: if irrelevant or poor quality, possible_findings must be empty. Never give probabilities, confidence percentages, severity scores, definitive diagnoses, medication doses, or treatment guarantees. A photo cannot diagnose a human or animal; refer concerns to a qualified clinician or veterinarian. For plants, recommend local plant pathology/agricultural extension confirmation before pesticide use. Do not label normal anatomy as disease or claim heuristic overlay pixels are infected. Be concise and state uncertainty."""
+Rules: internally consider plausible explanations, but return ONLY ONE primary_finding: the single best-supported possibility. Do not list alternatives or multiple disease names. If evidence is weak, image is irrelevant, or quality is poor, set primary_finding to null. Never force a disease label. Never give probabilities, confidence percentages, severity scores, definitive diagnoses, medication doses, or treatment guarantees. A photo cannot diagnose a human or animal; refer concerns to a qualified clinician or veterinarian. For plants, recommend local plant pathology/agricultural extension confirmation before pesticide use. Do not label normal anatomy as disease or claim heuristic overlay pixels are infected. Be concise and state uncertainty."""
     try:
         from google import genai
     except ImportError as exc:
@@ -201,17 +201,18 @@ Rules: if irrelevant or poor quality, possible_findings must be empty. Never giv
     }
     allowed = {str(x.get("id")) for x in refs}
     result["used_reference_ids"] = [x for x in _clean_list(result.get("used_reference_ids"), 10) if x in allowed]
-    findings = result.get("possible_findings", [])
-    cleaned = []
-    if isinstance(findings, list):
-        for item in findings[:5]:
-            if isinstance(item, dict):
-                cleaned.append({
-                    "name": str(item.get("name", "Uncertain observation"))[:300],
-                    "supporting_visual_evidence": str(item.get("supporting_visual_evidence", ""))[:1000],
-                    "caution": str(item.get("caution", ""))[:1000],
-                })
-    result["possible_findings"] = cleaned
+    primary = result.get("primary_finding")
+    if not isinstance(primary, dict):
+        legacy = result.get("possible_findings", [])
+        primary = legacy[0] if isinstance(legacy, list) and legacy and isinstance(legacy[0], dict) else None
+    if isinstance(primary, dict) and primary.get("name"):
+        result["possible_findings"] = [{
+            "name": str(primary.get("name", "Uncertain observation"))[:300],
+            "supporting_visual_evidence": str(primary.get("supporting_visual_evidence", ""))[:1000],
+            "caution": str(primary.get("caution", ""))[:1000],
+        }]
+    else:
+        result["possible_findings"] = []
     if not result["image_relevant"] or result["image_quality"] == "poor":
         result["possible_findings"] = []
     result["retrieved_references"] = refs
