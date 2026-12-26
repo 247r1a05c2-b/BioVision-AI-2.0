@@ -1,8 +1,202 @@
 [
-  {"id":"PLANT-EXT-01","domain":"plant","title":"Plant leaf image assessment and integrated pest management","content":"Leaf spots, yellowing, powdery growth, rust-like pustules, and wilting can have multiple causes including pathogens, insects, nutrient imbalance, water stress, sun injury, or chemical damage. A photograph alone is not enough to confirm the cause. Review the whole plant, both leaf surfaces, new and old growth, spread pattern, recent weather, irrigation, and nearby plants. Isolate visibly affected plant material when practical, avoid handling multiple plants without cleaning tools, and seek confirmation from a local agricultural extension or plant pathology service before applying pesticides. Follow product labels and local regulations.","keywords":["leaf","spot","blight","mildew","rust","yellow","wilting","plant","fungus","crop"],"source":"University of California Statewide Integrated Pest Management Program — https://ipm.ucanr.edu/"},
-  {"id":"PLANT-EXT-02","domain":"plant","title":"Plant disease diagnosis requires context","content":"Reliable plant disease diagnosis combines symptoms, signs, host species, growing conditions, and sometimes laboratory testing. Similar-looking symptoms may be caused by different organisms or non-infectious stress. Capture clear close-up images and a whole-plant image, include the plant species and location, and avoid treating based only on an automated image suggestion.","keywords":["diagnosis","symptom","host","species","whole plant","agriculture","disease"],"source":"Cornell University Plant Disease Diagnostic Clinic — https://plantclinic.cornell.edu/"},
-  {"id":"HUMAN-AAD-01","domain":"human","title":"Skin image review is not a medical diagnosis","content":"A skin photograph cannot reliably establish a diagnosis. Lighting, camera processing, skin tone, focus, scale, history, symptoms, and physical examination affect assessment. A clinician may need history, examination, dermoscopy, or tests. Seek professional medical assessment for a new or changing spot, a lesion that bleeds, does not heal, is painful, spreads, or causes concern. Do not start or stop medication based on an image model output.","keywords":["skin","lesion","acne","dermatitis","psoriasis","rash","mole","human","doctor","medical"],"source":"American Academy of Dermatology — https://www.aad.org/public"},
-  {"id":"HUMAN-NHS-01","domain":"human","title":"When to seek help for skin changes","content":"A persistent, unexplained, changing, bleeding, painful, or non-healing skin change should be assessed by a healthcare professional. A photo-based tool cannot rule out serious conditions. If symptoms are severe or rapidly worsening, seek timely medical care.","keywords":["changing","bleeding","painful","persistent","non-healing","healthcare","skin"],"source":"NHS — https://www.nhs.uk/conditions/skin/"},
-  {"id":"ANIMAL-AVMA-01","domain":"animal","title":"Animal skin concerns need veterinary assessment","content":"Hair loss, scaling, redness, crusts, itching, and skin lesions in animals can have many causes including parasites, infection, allergy, trauma, or other disease. Species, age, distribution, itch, exposure, and clinical examination matter. Some causes can spread between animals or people. Avoid applying human medicines or pesticides unless directed by a veterinarian. Arrange veterinary assessment for persistent, spreading, painful, or severe signs.","keywords":["animal","pet","dog","cat","mange","ringworm","itch","hair loss","skin infection","veterinarian"],"source":"American Veterinary Medical Association — https://www.avma.org/resources-tools/pet-owners"},
-  {"id":"ALL-IMG-01","domain":"all","title":"Good image capture practice","content":"Use a well-lit, in-focus image with the subject filling most of the frame. Avoid filters, heavy shadows, motion blur, extreme zoom, and distracting backgrounds. Include a second wider image for context where appropriate. Do not include faces, names, addresses, or other identifying details unless necessary and consented to.","keywords":["image","photo","quality","focus","lighting","blur","privacy","upload","camera"],"source":"BioVision AI image capture guidance"}
+  {
+    "id": "PLANT-EXT-01",
+    "domain": "plant",
+    "title": "Plant leaf image assessment and integrated pest management",
+    "content": "Leaf spots, yellowing, powdery growth, rust-like pustules, and wilting can have multiple causes including pathogens, insects, nutrient imbalance, water stress, sun injury, or chemical damage. A photograph alone is not enough to confirm the cause. Review the whole plant, both leaf surfaces, new and old growth, spread pattern, recent weather, irrigation, and nearby plants. Isolate visibly affected plant material when practical, avoid handling multiple plants without cleaning tools, and seek confirmation from a local agricultural extension or plant pathology service before applying pesticides. Follow product labels and local regulations.",
+    "keywords": [
+      "leaf",
+      "spot",
+      "blight",
+      "mildew",
+      "rust",
+      "yellow",
+      "wilting",
+      "plant",
+      "fungus",
+      "crop"
+    ],
+    "source": "University of California Statewide Integrated Pest Management Program — https://ipm.ucanr.edu/"
+  },
+  {
+    "id": "PLANT-EXT-02",
+    "domain": "plant",
+    "title": "Plant disease diagnosis requires context",
+    "content": "Reliable plant disease diagnosis combines symptoms, signs, host species, growing conditions, and sometimes laboratory testing. Similar-looking symptoms may be caused by different organisms or non-infectious stress. Capture clear close-up images and a whole-plant image, include the plant species and location, and avoid treating based only on an automated image suggestion.",
+    "keywords": [
+      "diagnosis",
+      "symptom",
+      "host",
+      "species",
+      "whole plant",
+      "agriculture",
+      "disease"
+    ],
+    "source": "Cornell University Plant Disease Diagnostic Clinic — https://plantclinic.cornell.edu/"
+  },
+  {
+    "id": "HUMAN-AAD-01",
+    "domain": "human",
+    "title": "Skin image review is not a medical diagnosis",
+    "content": "A skin photograph cannot reliably establish a diagnosis. Lighting, camera processing, skin tone, focus, scale, history, symptoms, and physical examination affect assessment. A clinician may need history, examination, dermoscopy, or tests. Seek professional medical assessment for a new or changing spot, a lesion that bleeds, does not heal, is painful, spreads, or causes concern. Do not start or stop medication based on an image model output.",
+    "keywords": [
+      "skin",
+      "lesion",
+      "acne",
+      "dermatitis",
+      "psoriasis",
+      "rash",
+      "mole",
+      "human",
+      "doctor",
+      "medical"
+    ],
+    "source": "American Academy of Dermatology — https://www.aad.org/public"
+  },
+  {
+    "id": "HUMAN-NHS-01",
+    "domain": "human",
+    "title": "When to seek help for skin changes",
+    "content": "A persistent, unexplained, changing, bleeding, painful, or non-healing skin change should be assessed by a healthcare professional. A photo-based tool cannot rule out serious conditions. If symptoms are severe or rapidly worsening, seek timely medical care.",
+    "keywords": [
+      "changing",
+      "bleeding",
+      "painful",
+      "persistent",
+      "non-healing",
+      "healthcare",
+      "skin"
+    ],
+    "source": "NHS — https://www.nhs.uk/conditions/skin/"
+  },
+  {
+    "id": "ANIMAL-AVMA-01",
+    "domain": "animal",
+    "title": "Animal skin concerns need veterinary assessment",
+    "content": "Hair loss, scaling, redness, crusts, itching, and skin lesions in animals can have many causes including parasites, infection, allergy, trauma, or other disease. Species, age, distribution, itch, exposure, and clinical examination matter. Some causes can spread between animals or people. Avoid applying human medicines or pesticides unless directed by a veterinarian. Arrange veterinary assessment for persistent, spreading, painful, or severe signs.",
+    "keywords": [
+      "animal",
+      "pet",
+      "dog",
+      "cat",
+      "mange",
+      "ringworm",
+      "itch",
+      "hair loss",
+      "skin infection",
+      "veterinarian"
+    ],
+    "source": "American Veterinary Medical Association — https://www.avma.org/resources-tools/pet-owners"
+  },
+  {
+    "id": "ALL-IMG-01",
+    "domain": "all",
+    "title": "Good image capture practice",
+    "content": "Use a well-lit, in-focus image with the subject filling most of the frame. Avoid filters, heavy shadows, motion blur, extreme zoom, and distracting backgrounds. Include a second wider image for context where appropriate. Do not include faces, names, addresses, or other identifying details unless necessary and consented to.",
+    "keywords": [
+      "image",
+      "photo",
+      "quality",
+      "focus",
+      "lighting",
+      "blur",
+      "privacy",
+      "upload",
+      "camera"
+    ],
+    "source": "BioVision AI image capture guidance"
+  },
+  {
+    "id": "PLANT-UCIPM-03",
+    "domain": "plant",
+    "title": "Investigating causes of unhealthy plants",
+    "content": "Plant symptoms may result from living causes such as pathogens, insects, mites and nematodes, non-living causes such as water or temperature stress, nutrient imbalance, chemical injury or mechanical damage, or combinations of causes. Assessment should identify the plant and cultivar, normal growing conditions, when symptoms began, how they changed, which plant parts are affected, whether nearby plants show similar signs, and recent weather and care. A photograph alone cannot reliably distinguish these causes.",
+    "keywords": [
+      "plant",
+      "diagnosis",
+      "abiotic",
+      "biotic",
+      "water stress",
+      "nutrient",
+      "chemical injury",
+      "weather",
+      "symptoms",
+      "leaf"
+    ],
+    "source": "UC Statewide Integrated Pest Management Program — https://ipm.ucanr.edu/agriculture/floriculture-and-ornamental-nurseries/diagnosing-the-causess-of-unhealthy-plants/"
+  },
+  {
+    "id": "PLANT-UCIPM-04",
+    "domain": "plant",
+    "title": "Houseplant problems and cautious management",
+    "content": "Houseplant problems can be caused by growing conditions, pests, diseases or combinations of factors. Inspect all plant parts and monitor changes over time. Correct identification matters before choosing management. Where practical, isolate a plant with suspected pest or disease problems and clean hands or tools between plants. If a pesticide is considered, use only a product labelled for the plant, setting and target pest, and follow its label; seek local extension advice when uncertain.",
+    "keywords": [
+      "houseplant",
+      "plant",
+      "pest",
+      "mite",
+      "isolate",
+      "monitor",
+      "pesticide",
+      "label",
+      "leaf spots",
+      "disease"
+    ],
+    "source": "UC Statewide Integrated Pest Management Program — https://ipm.ucanr.edu/home-and-landscape/houseplant-problems/"
+  },
+  {
+    "id": "HUMAN-AAD-02",
+    "domain": "human",
+    "title": "Changing or non-healing skin spots need clinical assessment",
+    "content": "Skin changes can have many appearances and cannot be safely diagnosed from an automated image alone. A growing spot or bump, a sore that does not heal or returns, bleeding, or a changing mole warrants assessment by a qualified healthcare professional. A skin image tool cannot rule out skin cancer or replace an examination. Do not delay professional assessment because an AI result appears reassuring.",
+    "keywords": [
+      "human",
+      "skin",
+      "mole",
+      "bleeding",
+      "non-healing",
+      "changing",
+      "growth",
+      "cancer",
+      "dermatologist"
+    ],
+    "source": "American Academy of Dermatology — https://www.aad.org/public/diseases/skin-cancer"
+  },
+  {
+    "id": "ANIMAL-AVMA-02",
+    "domain": "animal",
+    "title": "Photographs support veterinary triage but do not establish diagnosis",
+    "content": "Photographs or video may supplement an animal owner's history and description of clinical signs during veterinary telehealth or triage. Visual information is only one part of the assessment. Teletriage focuses on urgency and whether an animal needs referral; it does not itself establish a diagnosis. A veterinarian should determine the appropriate examination and care, especially when signs are severe, worsening or urgent.",
+    "keywords": [
+      "animal",
+      "veterinary",
+      "telehealth",
+      "teletriage",
+      "photo",
+      "video",
+      "clinical signs",
+      "urgent",
+      "vet"
+    ],
+    "source": "American Veterinary Medical Association — https://avma.org/resources-tools/practice-management/telehealth-telemedicine-veterinary-practice/veterinary-telehealth-basics"
+  },
+  {
+    "id": "ANIMAL-AVMA-03",
+    "domain": "animal",
+    "title": "Veterinary guidance should be species- and patient-specific",
+    "content": "Animal care recommendations depend on the individual animal and should be discussed with a veterinarian. Changes in an animal's health or behaviour should prompt timely veterinary advice. Products for parasites and other conditions are not interchangeable across species or individual animals; suitability can depend on species, age, breed, health and other medicines. Do not apply human medicines or choose animal treatments from an image model response.",
+    "keywords": [
+      "animal",
+      "pet",
+      "veterinarian",
+      "species",
+      "age",
+      "breed",
+      "medicine",
+      "treatment",
+      "health",
+      "behaviour"
+    ],
+    "source": "American Veterinary Medical Association — https://www.avma.org/resources/pet-owners"
+  }
 ]
