@@ -2,7 +2,7 @@ name: BioVision CI
 
 on:
   push:
-    branches: [main, production-hardening]
+    branches: [main, production-hardening, upgrade/dark-blue-multimodal-dashboard]
   pull_request:
     branches: [main]
 
