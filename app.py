@@ -38,18 +38,24 @@ st.set_page_config(
 st.markdown("""
 <style>
 :root{--bg:#071426;--panel:#0d2038;--panel2:#102944;--line:#1d4770;--cyan:#37c8f4;--blue:#397de5;--text:#e8f2ff;--muted:#9bb3cf;--green:#39d6a1}
-.stApp{background:radial-gradient(ellipse at 12% 0%,#102e50 0%,#08172b 48%,#050e1d 100%);color:var(--text)}
-[data-testid="stHeader"]{background:rgba(5,14,29,.88)}
-[data-testid="stSidebar"]{background:linear-gradient(180deg,#0a1b31,#071426);border-right:1px solid #1c3b5d}
+.stApp{background:linear-gradient(rgba(4,13,27,.88),rgba(4,13,27,.94)),url("https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=2200&q=85") center/cover fixed;color:var(--text)}
+[data-testid="stHeader"]{background:rgba(5,14,29,.72);backdrop-filter:blur(14px)}
+[data-testid="stSidebar"]{background:linear-gradient(180deg,rgba(7,25,47,.97),rgba(4,14,29,.98));border-right:1px solid #24527d}
 [data-testid="stSidebar"] *{color:#e8f2ff}
 .block-container{padding-top:1.2rem;padding-bottom:2.5rem;max-width:1500px}
-.hero{padding:1.5rem 1.8rem;border:1px solid #24527d;border-radius:22px;background:linear-gradient(115deg,rgba(13,43,75,.98),rgba(9,29,54,.94));box-shadow:0 12px 40px #02091480;margin-bottom:1rem}
-.hero h1{font-size:2.5rem;margin:0;color:#f3f8ff;letter-spacing:-1px}
-.hero h1 span{color:#42c9f5}
-.hero p{color:#b5c9e2;margin:.45rem 0 0}
-.kicker{color:#55d5ff;text-transform:uppercase;letter-spacing:2px;font-size:.72rem;font-weight:700}
-.panel{background:linear-gradient(145deg,#102944,#0b1e34);border:1px solid #21476d;border-radius:16px;padding:1rem 1.2rem;margin:.3rem 0}
-.panel-title{color:#65d8ff;font-weight:700;font-size:1.05rem;margin-bottom:.5rem}
+.hero{position:relative;overflow:hidden;min-height:250px;padding:2.5rem 2.6rem;border:1px solid rgba(91,190,238,.5);border-radius:26px;background:linear-gradient(90deg,rgba(4,19,39,.97) 0%,rgba(5,28,52,.82) 52%,rgba(5,22,43,.35) 100%),url("https://images.unsplash.com/photo-1579154341098-e4e158cc7f55?auto=format&fit=crop&w=2000&q=90") center 42%/cover;box-shadow:0 22px 65px #020914a8;margin-bottom:1.5rem}
+.hero:after{content:"";position:absolute;inset:auto -5% -90px 35%;height:180px;background:radial-gradient(ellipse,rgba(28,178,232,.25),transparent 68%);pointer-events:none}
+.hero h1{font-size:clamp(2.5rem,5vw,4rem);margin:.35rem 0;color:#f6fbff;letter-spacing:-2px;font-weight:800;text-shadow:0 4px 22px #001}
+.hero h1 span{color:#53d8ff}
+.hero p{color:#d2e8f8;margin:.65rem 0 0;font-size:1.08rem;max-width:700px;line-height:1.6}
+.kicker{color:#70e0ff;text-transform:uppercase;letter-spacing:2.4px;font-size:.76rem;font-weight:800}
+.panel{background:linear-gradient(145deg,rgba(16,43,69,.94),rgba(7,24,44,.94));backdrop-filter:blur(12px);border:1px solid rgba(75,151,203,.38);border-radius:18px;padding:1.15rem 1.3rem;margin:.35rem 0;box-shadow:0 12px 30px rgba(0,0,0,.16)}
+.panel-title{color:#78ddff;font-weight:750;font-size:1.08rem;margin-bottom:.5rem}
+.domain-card{min-height:170px;padding:1.25rem;border-radius:20px;border:1px solid rgba(99,190,235,.42);background-position:center;background-size:cover;box-shadow:0 14px 34px rgba(0,0,0,.24);display:flex;flex-direction:column;justify-content:flex-end}
+.domain-card h3{color:white;font-size:1.35rem;margin:0 0 .35rem;text-shadow:0 2px 12px #000}
+.domain-card p{color:#e4f4ff;margin:0;text-shadow:0 2px 10px #000}
+.stButton>button{transition:all .2s ease}
+.stButton>button:hover{border-color:#53d8ff;box-shadow:0 0 0 1px #53d8ff55,0 8px 22px #0018;transform:translateY(-1px)}
 .small-muted{color:#9bb3cf;font-size:.85rem}
 div[data-testid="stMetric"]{background:#0d2340;border:1px solid #244b73;padding:12px 14px;border-radius:14px}
 div[data-testid="stMetric"] label{color:#9bb3cf}
@@ -233,9 +239,10 @@ st.sidebar.markdown("---")
 st.sidebar.caption("Gemini Vision · Local RAG · Python 3.12")
 st.markdown("""
 <div class="hero">
- <div class="kicker">Multimodal intelligence · Humans · Animals · Plants</div>
+ <div class="kicker">✦ Multimodal intelligence · Humans · Animals · Plants</div>
  <h1>BioVision <span>AI 2.0</span></h1>
- <p>Intelligent image review, evidence retrieval and preventive guidance — in one workspace.</p>
+ <p>See beyond the image. Explore AI-assisted observations, trusted reference evidence and responsible preventive guidance in one intelligent workspace.</p>
+ <div style="margin-top:1.15rem;color:#a9dff5;font-size:.88rem;letter-spacing:.4px">GEMINI VISION&nbsp; · &nbsp;RETRIEVAL-AUGMENTED GENERATION&nbsp; · &nbsp;RESPONSIBLE AI</div>
 </div>
 """,unsafe_allow_html=True)
 
@@ -254,6 +261,14 @@ if page=="Overview":
     for i,(num,title,desc) in enumerate(stages):
         with cols[i%4]:
             st.markdown(f'<div class="panel"><div class="kicker">{num}</div><div class="panel-title">{title}</div><div class="small-muted">{desc}</div></div>',unsafe_allow_html=True)
+    st.markdown("### Explore BioVision")
+    st.markdown("""
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:.4rem 0 1.2rem">
+      <div class="domain-card" style="background-image:linear-gradient(0deg,rgba(3,13,25,.88),rgba(3,13,25,.05)),url('https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=850&q=85')"><h3>🌿 Plant intelligence</h3><p>Crop, leaf and plant image review</p></div>
+      <div class="domain-card" style="background-image:linear-gradient(0deg,rgba(3,13,25,.88),rgba(3,13,25,.05)),url('https://images.unsplash.com/photo-1559757175-0eb30cd8c063?auto=format&fit=crop&w=850&q=85')"><h3>🧑 Human health</h3><p>Educational visual observations</p></div>
+      <div class="domain-card" style="background-image:linear-gradient(0deg,rgba(3,13,25,.88),rgba(3,13,25,.05)),url('https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=850&q=85')"><h3>🐾 Animal wellness</h3><p>Preliminary veterinary image review</p></div>
+    </div>
+    """, unsafe_allow_html=True)
     st.markdown("### Quick start")
     st.write("Choose a domain, enter the species or subject type, and upload a clear image. Symptoms and extra details are optional—add them only when they help distinguish similar conditions.")
     st.markdown("### Voice-guided quick start")
