@@ -36,5 +36,5 @@ def compare_images(uploaded: Image.Image, reference: Image.Image) -> dict:
         "similarity_percent": round(similarity, 1),
         "hamming_distance": distance,
         "method": "64-bit perceptual hash (pHash)",
-        "interpretation": "Visual resemblance only; not evidence that the images show the same disease or condition.",
+        "interpretation": "visual resemblance only; not evidence that the images show the same disease or condition.",
     }
