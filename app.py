@@ -140,7 +140,20 @@ def main():
         importance=getattr(rf,"feature_importances_",np.zeros(4))
         imp=pd.DataFrame({"Selected feature":result["features"],"Random Forest importance":importance})
         st.plotly_chart(px.bar(imp,x="Selected feature",y="Random Forest importance",template="plotly_dark",title="Random Forest feature importance"),use_container_width=True)
-        st.write("Feature importance is a global model-level summary, not a causal explanation or a per-patient SHAP explanation.")
+        st.write("Global feature importance summarizes the fitted forest; it is not causal evidence.")
+        try:
+            import shap
+            explanation=shap.TreeExplainer(rf).shap_values(result["Xtest"][:min(80,len(result["Xtest"]))])
+            if isinstance(explanation,list): values=np.asarray(explanation[1])
+            else:
+                values=np.asarray(explanation)
+                if values.ndim==3: values=values[:,:,1]
+            shap_frame=pd.DataFrame({"Feature":result["features"],"Mean |SHAP|":np.abs(values).mean(axis=0)})
+            st.markdown("### SHAP global explanation")
+            st.plotly_chart(px.bar(shap_frame.sort_values("Mean |SHAP|",ascending=False),x="Feature",y="Mean |SHAP|",template="plotly_dark"),use_container_width=True)
+            st.caption("SHAP values describe model contribution on the selected benchmark records; they do not explain biological causation.")
+        except Exception as exc:
+            st.info("SHAP is unavailable in this runtime: "+str(exc))
         st.dataframe(imp.sort_values("Random Forest importance",ascending=False),use_container_width=True)
     elif page=="AI Health Assistant":
         st.subheader("Evidence-aware health information assistant")
