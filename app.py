@@ -88,8 +88,9 @@ def main():
     st.markdown('<div class="hero"><h1>🧬 BioVision AI 2.0</h1><p>Hybrid Quantum Machine Learning Platform for Early Disease Detection · Research prototype</p></div>',unsafe_allow_html=True)
     with st.sidebar:
         st.markdown("## Navigation")
-        page=st.radio("Platform",["Overview","Patient Screening","Quantum Lab","Model Evaluation","Explainability","AI Health Assistant","Image Review","Reports & Data"])
-        disease=st.selectbox("Disease dataset",["Diabetes","Heart Disease","Breast Cancer"])
+        page=st.radio("Platform",["Overview","Add New Disease","Patient Screening","Quantum Lab","Model Evaluation","Explainability","AI Health Assistant","Image Review","Reports & Data"])
+        custom_names=list(st.session_state.get("custom_diseases", {}).keys())
+        disease=st.selectbox("Disease dataset",["Diabetes","Heart Disease","Breast Cancer"]+custom_names)
         steps=st.slider("Quantum training iterations",3,8,4,1,help="Lower values keep the free cloud demo responsive. Classical models still train on the full dataset split.")
         gemini_key=st.text_input("Optional Gemini API key",type="password",help="Used only for the optional image description. Not required for ML/RAG.")
         if st.button("Retrain models",type="primary",use_container_width=True): train_all.clear()
