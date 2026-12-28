@@ -105,6 +105,28 @@ def main():
         st.markdown("### Data governance")
         st.write("Use de-identified or synthetic test records only. Do not upload identifiable patient records.")
         return
+    if page=="AI Health Assistant":
+        st.subheader("Evidence-aware health information assistant")
+        rag=LocalHealthRAG()
+        question=st.text_area("Ask about screening, prevention or model limitations",placeholder="What does a screening test measure?")
+        if st.button("Retrieve guidance",type="primary") and question.strip():
+            answer,sources=rag.answer(question)
+            generated=gemini_rag_answer(question,sources,gemini_key)
+            st.write(generated if generated else answer)
+            if not gemini_key: st.caption("Showing local RAG retrieval. Add a Gemini API key in the sidebar to generate a grounded LLM response.")
+            st.markdown("**Retrieved knowledge sources**")
+            for source in sources: st.caption(source["topic"]+" · retrieval similarity "+str(round(source["score"],3)))
+        st.caption("Educational information only. For personal symptoms or treatment decisions, consult a qualified clinician.")
+        return
+    if page=="Image Review":
+        st.subheader("Optional image description")
+        st.warning("Image AI is not a validated diagnostic model. It will not identify disease or estimate malignancy.")
+        upload=st.file_uploader("Upload a medical-related image (JPG/PNG)",type=["jpg","jpeg","png"])
+        if upload:
+            image=Image.open(upload).convert("RGB")
+            st.image(image,caption="Uploaded image preview",use_container_width=True)
+            if st.button("Describe visible image features"): st.write(gemini_image_review(upload,gemini_key))
+        return
     with st.spinner("Preparing benchmark data and training models. Quantum simulation can take a little time on first use..."):
         try: result=train_all(disease,steps)
         except Exception as exc:
