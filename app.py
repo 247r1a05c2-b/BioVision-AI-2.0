@@ -14,6 +14,7 @@ from data_pipeline import load_health_dataset,prepare_dataset
 from quantum_engine import QuantumClassifier
 from clinical_rag import LocalHealthRAG
 from reporting import build_report
+from custom_disease import train_uploaded_disease
 
 st.set_page_config(page_title="BioVision AI 2.0 | Hybrid Quantum Health",page_icon="🧬",layout="wide")
 st.markdown("""
@@ -127,6 +128,68 @@ def main():
             st.image(image,caption="Uploaded image preview",use_container_width=True)
             if st.button("Describe visible image features"): st.write(gemini_image_review(upload,gemini_key))
         return
+    if page=="Add New Disease":
+        st.subheader("Add and train a new disease")
+        st.write("Upload labelled CSV data. The target column must contain exactly two classes, such as Positive/Negative.")
+        disease_name=st.text_input("Disease name",placeholder="e.g. Malaria")
+        train_file=st.file_uploader("Training dataset (CSV)",type=["csv"],key="new_disease_train")
+        test_file=st.file_uploader("Separate testing dataset (optional CSV)",type=["csv"],key="new_disease_test")
+        if train_file:
+            try:
+                train_df=pd.read_csv(train_file)
+                st.caption(f"Training data: {len(train_df)} rows · {len(train_df.columns)} columns")
+                st.dataframe(train_df.head(8),use_container_width=True)
+                target=st.selectbox("Target/output column",list(train_df.columns))
+                numeric_cols=[c for c in train_df.columns if c!=target and pd.api.types.is_numeric_dtype(train_df[c])]
+                features=st.multiselect("Input feature columns (numeric)",numeric_cols,default=numeric_cols[:min(8,len(numeric_cols))])
+                test_df=pd.read_csv(test_file) if test_file else None
+                if test_df is not None:
+                    st.caption(f"Separate testing data: {len(test_df)} rows")
+                if st.button("Train and add disease",type="primary",disabled=not disease_name.strip() or not features):
+                    with st.spinner("Training classical and compatible quantum models..."):
+                        try:
+                            bundle=train_uploaded_disease(train_df,target,features,test_df,steps)
+                            st.session_state.setdefault("custom_diseases",{})[disease_name.strip()]=bundle
+                            st.session_state["custom_disease_columns"] = st.session_state.get("custom_disease_columns",{})
+                            st.session_state["custom_disease_columns"][disease_name.strip()] = features
+                            st.success(f"{disease_name.strip()} trained and added. Select it under Disease dataset and open Patient Screening.")
+                            st.dataframe(pd.DataFrame(bundle["metrics"]).T.style.format("{:.3f}"),use_container_width=True)
+                            st.caption("Evaluation: "+bundle["split_label"])
+                            if bundle["quantum_error"]:
+                                st.warning("Classical models trained; quantum model was skipped: "+bundle["quantum_error"])
+                        except Exception as exc:
+                            st.error("Could not train this dataset: "+str(exc))
+            except Exception as exc:
+                st.error("Could not read the CSV: "+str(exc))
+        st.info("CSV requirements: one row per record, numeric input features, a labelled target column, and the same columns in the separate test CSV. This prototype currently supports binary classification.")
+        return
+
+    if disease in st.session_state.get("custom_diseases", {}) and page=="Patient Screening":
+        bundle=st.session_state["custom_diseases"][disease]
+        st.subheader(disease+" — experimental screening")
+        st.warning("Research demonstration only. Not a medical diagnosis or calibrated risk estimate.")
+        raw={}
+        with st.form("custom_patient_features"):
+            for feature in bundle["features"]:
+                raw[feature]=st.number_input(feature,value=0.0,format="%.4f")
+            submitted=st.form_submit_button("Run experimental screening",type="primary")
+        if submitted:
+            row=pd.DataFrame([{c:raw[c] for c in bundle["features"]}])
+            transformed=bundle["prep"].transform(row)
+            rf=float(bundle["models"]["Random Forest"].predict_proba(transformed)[0,1])
+            q=float(bundle["quantum"].predict_proba(transformed)[0]) if bundle["quantum"] else None
+            hybrid=(0.5*(rf+q)) if q is not None else rf
+            cols=st.columns(3)
+            cols[0].metric("Random Forest score",f"{rf:.1%}")
+            if q is not None:
+                cols[1].metric("Quantum VQC score",f"{q:.1%}")
+                cols[2].metric("Hybrid score",f"{hybrid:.1%}")
+            else:
+                cols[1].metric("Predicted class",str(bundle["class_names"][int(rf>=0.5)]))
+                cols[2].metric("Model", "Classical")
+            st.caption("Experimental model scores only. They are not calibrated probabilities of disease.")
+        return
+
     with st.spinner("Preparing a small quantum training batch and classical benchmarks. The first run may take a short moment..."):
         try: result=train_all(disease,steps)
         except Exception as exc:
