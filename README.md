@@ -45,3 +45,17 @@ Render configuration is in render.yaml. The configured service tracks branch hyb
 - PennyLane: https://docs.pennylane.ai/
 - WHO: https://www.who.int/
 - MedlinePlus: https://medlineplus.gov/
+
+
+## Add a new disease from the application
+The **Add New Disease** page accepts a labelled tabular CSV training dataset and an optional separate testing CSV. Users enter a disease name, choose the target column, select numeric input features, and start training. The app evaluates Logistic Regression, Random Forest and SVM; it also attempts the four-feature PennyLane VQC and hybrid score when compatible. Newly trained disease models are available in Patient Screening and Model Evaluation during the current Streamlit session.
+
+CSV expectations:
+- One record per row and a header row.
+- Numeric input feature columns.
+- One target/output column with exactly two labelled classes (for example, Positive and Negative).
+- If a separate test CSV is supplied, it must contain the same selected feature columns and target labels.
+- If no test CSV is supplied, the app creates a stratified 75/25 train/test split.
+- Use a genuinely independent test dataset for a more meaningful final evaluation; do not reuse training rows as test data.
+
+Custom disease registrations currently live in the active Streamlit session and are not permanent across browser sessions or server restarts. This feature supports binary tabular classification; image datasets, multiclass tasks and permanent model storage require additional implementation. Uploaded data should be de-identified and used only for research demonstrations.
