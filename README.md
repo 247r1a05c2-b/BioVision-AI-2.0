@@ -1,39 +1,47 @@
 # BioVision AI 2.0 — Hybrid Quantum Machine Learning Platform
 
-A research and educational prototype comparing classical machine learning, a variational quantum classifier (VQC), and a hybrid probability-fusion model for three public-health dataset tasks: diabetes, heart disease, and breast tumour classification.
+A Streamlit research prototype for comparing classical machine learning, a PennyLane variational quantum classifier (VQC), and a simple hybrid score-fusion model across diabetes, heart-disease and breast-tumour benchmark tasks.
 
-## Current implementation
-- UCI dataset retrieval for Diabetes Health Indicators, Heart Disease, and Breast Cancer.
-- Clearly labelled synthetic fallback data if UCI is unavailable (except breast cancer, which falls back to the built-in Wisconsin dataset).
-- Median imputation, scaling, feature selection, and stratified train/test split.
-- Logistic Regression, Random Forest, SVM, PennyLane VQC, and RF+VQC hybrid.
-- Held-out evaluation: accuracy, precision, recall, F1, ROC-AUC, and confusion matrices.
-- Streamlit dashboard, selected-record demo, quantum lab, CSV downloads.
+## Implemented modules
+- Dataset acquisition: UCI Machine Learning Repository (Diabetes Health Indicators and Heart Disease) with an explicit synthetic fallback when a remote source is unavailable; Wisconsin Diagnostic Breast Cancer benchmark through scikit-learn.
+- Data preparation: numeric-column selection, median imputation, standardization, ANOVA feature selection, stratified train/test split.
+- Classical baselines: Logistic Regression, Random Forest and SVM.
+- Quantum ML: four-qubit angle embedding, trainable entangling layers, Pauli-Z measurement on PennyLane default.qubit simulator.
+- Hybrid model: equal-weight average of Random Forest and VQC class scores.
+- Patient feature entry for an experimental model demonstration.
+- Evaluation: accuracy, precision, recall, F1, ROC-AUC, confusion matrix and downloadable CSV.
+- Explainability: Random Forest feature importance and SHAP global feature contributions where SHAP is available.
+- Local RAG: TF-IDF retrieval over a small, curated educational health-information knowledge base.
+- Optional Gemini image description: user-supplied API key enables descriptive, non-diagnostic image review only.
+- PDF research report and dataset sample downloads.
+- Basic automated preprocessing tests.
 
 ## Run locally
 Python 3.11 is recommended.
 
-```bash
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run app.py
-```
+    python -m venv .venv
+    .venv\Scripts\activate
+    pip install -r requirements.txt
+    streamlit run app.py
 
-## Deploy on Render
-This repository includes `render.yaml`. Connect the repository and select branch `hybrid-quantum-rebuild`, then create the web service. The app runs on the free plan where available; first boot may take time. The service fetches public UCI datasets at runtime.
+Set GEMINI_API_KEY only if using Gemini through an environment-managed deployment. The app also supports entering a key in the sidebar for the current session.
 
-## Scientific and medical limitations
-- This is not a clinical diagnostic device and is not validated for patient care.
-- Public benchmark datasets may not represent a user's population or clinical setting.
-- Quantum circuits execute on PennyLane's classical state-vector simulator; no quantum hardware or quantum advantage is claimed.
-- The hybrid output is a simple average of Random Forest and VQC scores, not a clinically calibrated risk probability.
-- The Diabetes UCI dataset may be a population survey dataset rather than patient-level diagnostic records; interpret its labels and features in the source context.
-- If UCI cannot be reached, the app may use synthetic demonstration records. The interface displays the actual data source.
-- Do not enter identifiable patient information.
+## Deploy
+Render configuration is in render.yaml. The configured service tracks branch hybrid-quantum-rebuild.
 
-## Sources
+## Important scientific limitations
+- This is a student research and educational prototype, not a clinical decision-support device.
+- Benchmark performance does not prove early-detection benefit, clinical validity, generalizability or patient-level risk calibration.
+- The hybrid score is a simple average of two model outputs and is not calibrated.
+- Quantum circuits run on a classical state-vector simulator. No quantum hardware or quantum advantage is claimed.
+- If UCI retrieval fails, the interface labels the synthetic demonstration fallback.
+- The local RAG corpus is intentionally small and must be expanded and reviewed against authoritative clinical sources before any broader use.
+- Gemini image review is descriptive only; it is not a disease classifier.
+- Do not upload personally identifiable or sensitive patient records.
+
+## Data sources
 - UCI Machine Learning Repository: https://archive.ics.uci.edu/
-- Scikit-learn Wisconsin Diagnostic Breast Cancer: https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html
-- PennyLane documentation: https://docs.pennylane.ai/
+- Wisconsin Diagnostic Breast Cancer: https://scikit-learn.org/stable/modules/generated/sklearn.datasets.load_breast_cancer.html
+- PennyLane: https://docs.pennylane.ai/
+- WHO: https://www.who.int/
+- MedlinePlus: https://medlineplus.gov/
