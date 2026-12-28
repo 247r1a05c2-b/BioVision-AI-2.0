@@ -5,3 +5,8 @@ numpy==1.26.4
 pandas==2.2.3
 plotly==6.0.1
 ucimlrepo==0.0.7
+reportlab==4.2.5
+Pillow==11.1.0
+google-genai==1.11.0
+shap==0.47.2
+pytest==8.3.5
