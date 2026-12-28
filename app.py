@@ -89,7 +89,7 @@ def main():
         st.markdown("## Navigation")
         page=st.radio("Platform",["Overview","Patient Screening","Quantum Lab","Model Evaluation","Explainability","AI Health Assistant","Image Review","Reports & Data"])
         disease=st.selectbox("Disease dataset",["Diabetes","Heart Disease","Breast Cancer"])
-        steps=st.slider("Quantum training iterations",5,20,8,1)
+        steps=st.slider("Quantum training iterations",3,8,4,1,help="Lower values keep the free cloud demo responsive. Classical models still train on the full dataset split.")
         gemini_key=st.text_input("Optional Gemini API key",type="password",help="Used only for the optional image description. Not required for ML/RAG.")
         if st.button("Retrain models",type="primary",use_container_width=True): train_all.clear()
     if page=="Overview":
@@ -127,7 +127,7 @@ def main():
             st.image(image,caption="Uploaded image preview",use_container_width=True)
             if st.button("Describe visible image features"): st.write(gemini_image_review(upload,gemini_key))
         return
-    with st.spinner("Preparing benchmark data and training models. Quantum simulation can take a little time on first use..."):
+    with st.spinner("Preparing a small quantum training batch and classical benchmarks. The first run may take a short moment..."):
         try: result=train_all(disease,steps)
         except Exception as exc:
             st.error("Model pipeline failed: "+str(exc));st.info("Try reducing quantum iterations or check the deployment logs.");return
