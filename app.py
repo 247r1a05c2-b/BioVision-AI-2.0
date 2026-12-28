@@ -56,6 +56,21 @@ def train_all(name,steps):
     return {"X":X,"y":y,"source":source,"Xtest":Xte,"ytest":yte,"prep":prep,"encoder":encoder,
             "features":features,"models":fitted,"quantum":qmodel,"probabilities":probs,"metrics":metrics,"qtime":qtime}
 
+def gemini_rag_answer(question,contexts,api_key):
+    if not api_key: return None
+    try:
+        from google import genai
+        client=genai.Client(api_key=api_key)
+        evidence="\\n\\n".join("Topic: "+x["topic"]+"\\nReference text: "+x["text"] for x in contexts)
+        prompt=("Answer the user's general health-information question using only the supplied reference snippets. "
+                "Do not diagnose, calculate individual risk, prescribe treatment, or contradict emergency guidance. "
+                "Mention when the snippets are insufficient and advise a qualified clinician for personal medical decisions. "
+                "Keep the answer concise.\\n\\nREFERENCE SNIPPETS:\\n"+evidence+"\\n\\nQUESTION: "+question)
+        response=client.models.generate_content(model="gemini-2.5-flash",contents=prompt)
+        return response.text
+    except Exception as exc:
+        return "Gemini could not answer; showing retrieved reference text instead. "+str(exc)
+
 def gemini_image_review(image,api_key):
     if not api_key: return "Image review is disabled. Add a Gemini API key in the sidebar to enable an optional descriptive review."
     try:
@@ -160,7 +175,10 @@ def main():
         rag=LocalHealthRAG()
         question=st.text_area("Ask about screening, prevention or model limitations",placeholder="What does a screening test measure?")
         if st.button("Retrieve guidance",type="primary") and question.strip():
-            answer,sources=rag.answer(question);st.write(answer)
+            answer,sources=rag.answer(question)
+            generated=gemini_rag_answer(question,sources,gemini_key)
+            st.write(generated if generated else answer)
+            if not gemini_key: st.caption("Showing local RAG retrieval. Add a Gemini API key in the sidebar to generate a grounded LLM response.")
             st.markdown("**Retrieved knowledge sources**")
             for s in sources: st.caption(s["topic"]+" · retrieval similarity "+str(round(s["score"],3)))
         st.caption("This is a small local educational knowledge base, not a complete medical reference. For personal symptoms, consult a qualified clinician.")
