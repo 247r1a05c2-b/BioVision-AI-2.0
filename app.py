@@ -1,181 +1,174 @@
 from __future__ import annotations
-import time, warnings
+import os, time
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-from sklearn.datasets import load_breast_cancer, make_classification
+from PIL import Image
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.feature_selection import SelectKBest, f_classif
-from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score, confusion_matrix
-from sklearn.model_selection import train_test_split
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score,precision_score,recall_score,f1_score,roc_auc_score,confusion_matrix
+from data_pipeline import load_health_dataset,prepare_dataset
 from quantum_engine import QuantumClassifier
+from clinical_rag import LocalHealthRAG
+from reporting import build_report
 
-warnings.filterwarnings("ignore")
-st.set_page_config(page_title="BioVision AI 2.0 | Hybrid Quantum Health", page_icon="🧬", layout="wide")
+st.set_page_config(page_title="BioVision AI 2.0 | Hybrid Quantum Health",page_icon="🧬",layout="wide")
 st.markdown("""
 <style>
-.stApp{background:radial-gradient(circle at 12% 0%,#17365d 0,#081426 38%,#050b16 100%);color:#edf5ff}
+.stApp{background:radial-gradient(circle at 10% 0%,#15385e 0,#081426 42%,#050b16 100%);color:#edf5ff}
 [data-testid="stSidebar"]{background:#0b1a2e;border-right:1px solid #24496d}
-.block-container{max-width:1450px;padding-top:1.5rem}
-.hero{padding:28px 32px;border:1px solid #2c5b87;border-radius:22px;background:linear-gradient(110deg,#102b4b,#10203b 65%,#102f50);box-shadow:0 18px 55px #0005}
-.hero h1{font-size:2.35rem;margin:0;color:#fff}.hero p{color:#b8d2ee;margin:.5rem 0 0;font-size:1.05rem}
-.kpi{background:#102540;border:1px solid #294d72;border-radius:15px;padding:16px}.kpi small{color:#9eb9d6}.kpi h2{margin:5px 0 0;color:#fff}
+.block-container{max-width:1480px;padding-top:1.2rem}
+.hero{padding:26px 30px;border:1px solid #2c5b87;border-radius:20px;background:linear-gradient(110deg,#102b4b,#10203b 65%,#102f50)}
+.hero h1{font-size:2.25rem;margin:0;color:white}.hero p{color:#b8d2ee;margin:.45rem 0 0}
 div[data-testid="stMetric"]{background:#102540;border:1px solid #294d72;padding:12px;border-radius:12px}
-.stButton>button[kind="primary"]{background:#1479c9;border:0}
 </style>
-""", unsafe_allow_html=True)
+""",unsafe_allow_html=True)
 
 @st.cache_data(show_spinner=False)
-def load_dataset(name: str):
-    try:
-        from ucimlrepo import fetch_ucirepo
-        ids={"Diabetes":891,"Heart Disease":45,"Breast Cancer":17}
-        ds=fetch_ucirepo(id=ids[name])
-        X=ds.data.features.copy()
-        y=ds.data.targets.iloc[:,0].copy()
-        X=X.select_dtypes(include=[np.number]).replace([np.inf,-np.inf],np.nan)
-        if name=="Heart Disease":
-            y=(pd.to_numeric(y,errors="coerce").fillna(0)>0).astype(int)
-        else:
-            y=y.astype(str)
-        valid=y.notna()
-        X,y=X.loc[valid],y.loc[valid]
-        if len(X)>6000:
-            combined=X.copy()
-            combined["__target__"]=y.values
-            per_class=max(1,6000//combined["__target__"].nunique())
-            combined=combined.groupby("__target__",group_keys=False).apply(
-                lambda g:g.sample(min(len(g),per_class),random_state=42)
-            ).reset_index(drop=True)
-            y=combined.pop("__target__")
-            X=combined
-        return X.reset_index(drop=True),pd.Series(y).reset_index(drop=True),"UCI Machine Learning Repository"
-    except Exception:
-        if name=="Breast Cancer":
-            raw=load_breast_cancer(as_frame=True)
-            return raw.data,pd.Series(raw.target).map({0:"malignant",1:"benign"}),"Scikit-learn Wisconsin Diagnostic Breast Cancer dataset"
-        seed={"Diabetes":31,"Heart Disease":45}[name]
-        X,y=make_classification(n_samples=1600,n_features=12,n_informative=7,n_redundant=2,
-                                weights=[.58,.42],class_sep=.85,random_state=seed)
-        X=pd.DataFrame(X,columns=[f"clinical_feature_{i+1}" for i in range(X.shape[1])])
-        return X,pd.Series(y).map({0:"lower-risk sample",1:"higher-risk sample"}),"Synthetic demonstration data (UCI unavailable)"
+def get_data(name): return load_health_dataset(name)
 
-def score_model(y,p):
+def score(y,p):
     pred=(p>=.5).astype(int)
     try: auc=roc_auc_score(y,p)
     except Exception: auc=0.0
     return {"Accuracy":accuracy_score(y,pred),"Precision":precision_score(y,pred,zero_division=0),
             "Recall":recall_score(y,pred,zero_division=0),"F1":f1_score(y,pred,zero_division=0),"ROC-AUC":auc}
 
-def prepare_data(X,y):
-    enc=LabelEncoder()
-    yv=enc.fit_transform(y.astype(str))
-    if len(enc.classes_)!=2:
-        yv=(yv>0).astype(int); classes=["Class 0","Class 1"]
-    else: classes=list(enc.classes_)
-    Xtr,Xte,ytr,yte=train_test_split(X,yv,test_size=.25,random_state=42,stratify=yv)
-    prep=Pipeline([("imputer",SimpleImputer(strategy="median")),
-                   ("scale",StandardScaler()),
-                   ("select",SelectKBest(score_func=f_classif,k=min(4,X.shape[1])))])
-    return (prep.fit_transform(Xtr,ytr).astype(float),prep.transform(Xte).astype(float),
-            ytr.astype(int),yte.astype(int),prep,classes)
-
 @st.cache_resource(show_spinner=False)
-def train_models(name,steps):
-    X,y,source=load_dataset(name)
-    Xtr,Xte,ytr,yte,prep,classes=prepare_data(X,y)
-    models={"Logistic Regression":LogisticRegression(max_iter=1200,class_weight="balanced"),
-            "Random Forest":RandomForestClassifier(n_estimators=140,max_depth=8,class_weight="balanced",random_state=42),
-            "SVM":SVC(probability=True,kernel="rbf",class_weight="balanced",random_state=42)}
-    fitted,probs,metrics={},{},{}
-    for label,model in models.items():
-        model.fit(Xtr,ytr); p=model.predict_proba(Xte)[:,1]
-        fitted[label]=model;probs[label]=p;metrics[label]=score_model(yte,p)
-    qmodel=QuantumClassifier(n_qubits=Xtr.shape[1],steps=steps)
+def train_all(name,steps):
+    X,y,source=get_data(name)
+    Xtr,Xte,ytr,yte,prep,encoder,features=prepare_dataset(X,y)
+    classical={"Logistic Regression":LogisticRegression(max_iter=1000,class_weight="balanced"),
+               "Random Forest":RandomForestClassifier(n_estimators=150,max_depth=8,class_weight="balanced",random_state=42),
+               "SVM":SVC(probability=True,class_weight="balanced",random_state=42)}
+    fitted={}; probs={}; metrics={}
+    for label,model in classical.items():
+        model.fit(Xtr,ytr); fitted[label]=model
+        probs[label]=model.predict_proba(Xte)[:,1]; metrics[label]=score(yte,probs[label])
+    qmodel=QuantumClassifier(n_qubits=4,steps=steps)
     start=time.time();qmodel.fit(Xtr,ytr);qtime=time.time()-start
-    qp=qmodel.predict_proba(Xte)
-    probs["Quantum VQC"]=qp;metrics["Quantum VQC"]=score_model(yte,qp)
-    probs["Hybrid (RF + VQC)"]=.5*probs["Random Forest"]+.5*qp
-    metrics["Hybrid (RF + VQC)"]=score_model(yte,probs["Hybrid (RF + VQC)"])
-    return {"X":X,"source":source,"Xtest":Xte,"ytest":yte,"classes":classes,"models":fitted,
-            "qmodel":qmodel,"probabilities":probs,"metrics":metrics,"qtime":qtime}
+    probs["Quantum VQC"]=qmodel.predict_proba(Xte);metrics["Quantum VQC"]=score(yte,probs["Quantum VQC"])
+    probs["Hybrid RF + VQC"]=.5*probs["Random Forest"]+.5*probs["Quantum VQC"]
+    metrics["Hybrid RF + VQC"]=score(yte,probs["Hybrid RF + VQC"])
+    return {"X":X,"y":y,"source":source,"Xtest":Xte,"ytest":yte,"prep":prep,"encoder":encoder,
+            "features":features,"models":fitted,"quantum":qmodel,"probabilities":probs,"metrics":metrics,"qtime":qtime}
+
+def gemini_image_review(image,api_key):
+    if not api_key: return "Image review is disabled. Add a Gemini API key in the sidebar to enable an optional descriptive review."
+    try:
+        from google import genai
+        from google.genai import types
+        client=genai.Client(api_key=api_key)
+        response=client.models.generate_content(model="gemini-2.5-flash",contents=[
+            "Describe only visible, non-diagnostic features of this medical-related image. Do not diagnose, estimate disease probability, or recommend treatment. State image-quality limitations and advise professional review.",
+            types.Part.from_bytes(data=image.getvalue(),mime_type=image.type or "image/jpeg")])
+        return response.text or "No description returned."
+    except Exception as exc: return "Image review could not run: "+str(exc)
 
 def main():
     st.markdown('<div class="hero"><h1>🧬 BioVision AI 2.0</h1><p>Hybrid Quantum Machine Learning Platform for Early Disease Detection · Research prototype</p></div>',unsafe_allow_html=True)
     with st.sidebar:
-        st.markdown("## Platform navigation")
-        page=st.radio("Open module",["Overview","Disease Screening","Quantum Lab","Model Evaluation","Data & Methodology"])
+        st.markdown("## Navigation")
+        page=st.radio("Platform",["Overview","Patient Screening","Quantum Lab","Model Evaluation","Explainability","AI Health Assistant","Image Review","Reports & Data"])
         disease=st.selectbox("Disease dataset",["Diabetes","Heart Disease","Breast Cancer"])
-        steps=st.slider("Quantum training iterations",5,40,15,5)
-        st.caption("PennyLane state-vector simulator · no quantum hardware required")
-        if st.button("Retrain models",type="primary",use_container_width=True): train_models.clear()
+        steps=st.slider("Quantum training iterations",5,20,8,1)
+        gemini_key=st.text_input("Optional Gemini API key",type="password",help="Used only for the optional image description. Not required for ML/RAG.")
+        if st.button("Retrain models",type="primary",use_container_width=True): train_all.clear()
     if page=="Overview":
-        st.subheader("Research platform overview")
+        st.subheader("Platform overview")
         cols=st.columns(4)
-        for col,val,label in zip(cols,["3","3","1","1"],["Disease datasets","Classical baselines","Quantum VQC","Hybrid model"]):
-            col.markdown(f'<div class="kpi"><small>{label}</small><h2>{val}</h2></div>',unsafe_allow_html=True)
-        st.markdown("### End-to-end workflow")
-        for i,txt in enumerate(["Public dataset collection","Cleaning, imputation and normalization","Four-feature selection for quantum encoding","Classical ML and variational quantum circuit","Hybrid score fusion","Held-out evaluation and dashboard"]):
-            st.info(f"**{i+1}.** {txt}")
+        for c,v,l in zip(cols,["3","3","1","1"],["Disease benchmark tasks","Classical baselines","Quantum VQC","Hybrid model"]):
+            c.metric(l,v)
+        st.markdown("### System workflow")
+        st.info("Public dataset / patient inputs → preprocessing → feature selection → classical ML + quantum circuit → hybrid score fusion → evaluation, explanation and report.")
         st.markdown("### Research modules")
-        st.write("Diabetes risk classification · Heart disease classification · Breast tumour benign/malignant classification")
-        st.warning("Educational research only. Outputs are not diagnoses and must not be used to make treatment decisions.")
+        st.write("Diabetes classification · Heart disease classification · Breast tumour benign/malignant classification")
+        st.warning("This platform is not a medical device. Outputs are experimental model scores, not diagnoses or clinical risk estimates.")
+        st.markdown("### Data governance")
+        st.write("Use de-identified or synthetic test records only. Do not upload identifiable patient records.")
         return
-    with st.spinner("Loading the dataset and training classical and quantum models. The first run may take a few minutes..."):
-        try: result=train_models(disease,steps)
+    with st.spinner("Preparing benchmark data and training models. Quantum simulation can take a little time on first use..."):
+        try: result=train_all(disease,steps)
         except Exception as exc:
-            st.error(f"Training error: {exc}")
-            st.info("Please retry. The app needs internet access for UCI dataset retrieval; the breast-cancer and synthetic fallbacks are built in.")
-            return
-    if page=="Disease Screening":
-        st.subheader(f"{disease} · Sample screening")
-        st.caption(f"Data source: {result['source']} · Held-out test records: {len(result['ytest'])}")
-        st.info("Choose an unseen test record to compare experimental model outputs. Scores are not clinically calibrated.")
-        idx=st.slider("Held-out sample index",0,len(result["ytest"])-1,0)
-        sample=result["Xtest"][idx:idx+1]
-        rf=float(result["models"]["Random Forest"].predict_proba(sample)[0,1])
-        qv=float(result["qmodel"].predict_proba(sample)[0])
-        hybrid=.5*rf+.5*qv
-        c1,c2,c3=st.columns(3);c1.metric("Random Forest",f"{rf:.1%}");c2.metric("Quantum VQC",f"{qv:.1%}");c3.metric("Hybrid score",f"{hybrid:.1%}")
-        fig=go.Figure(go.Bar(x=["Random Forest","Quantum VQC","Hybrid"],y=[rf,qv,hybrid],marker_color=["#3b82f6","#9b72cf","#21b88a"]))
-        fig.update_layout(title="Positive-class model scores",yaxis_range=[0,1],template="plotly_dark")
-        st.plotly_chart(fig,use_container_width=True)
-        st.caption(f"Encoded classes: {result['classes']}. Confirm source label definitions before interpreting class 1.")
+            st.error("Model pipeline failed: "+str(exc));st.info("Try reducing quantum iterations or check the deployment logs.");return
+    if page=="Patient Screening":
+        st.subheader(disease+" — patient feature screening")
+        st.caption("Dataset: "+result["source"]+" · holdout test records: "+str(len(result["ytest"])))
+        st.warning("Research demonstration only. This does not diagnose disease, provide a calibrated risk estimate, or replace a clinician.")
+        feature_cols=st.columns(2); raw={}
+        defaults=result["X"][result["features"]].median(numeric_only=True)
+        with st.form("patient_features"):
+            for i,f in enumerate(result["features"]):
+                raw[f]=feature_cols[i%2].number_input(f, value=float(defaults.get(f,0.0)),format="%.4f")
+            submitted=st.form_submit_button("Run experimental screening",type="primary")
+        if submitted:
+            row=pd.DataFrame([{c:raw.get(c,0.0) for c in result["X"].columns}])
+            # The pipeline expects original feature columns; unspecified columns use training medians.
+            for c in result["X"].columns:
+                if c not in row: row[c]=float(result["X"][c].median())
+            row=row[result["X"].columns]
+            transformed=result["prep"].transform(row)
+            rf=float(result["models"]["Random Forest"].predict_proba(transformed)[0,1])
+            q=float(result["quantum"].predict_proba(transformed)[0]); hybrid=.5*(rf+q)
+            a,b,c=st.columns(3);a.metric("Random Forest score",f"{rf:.1%}");b.metric("Quantum VQC score",f"{q:.1%}");c.metric("Hybrid score",f"{hybrid:.1%}")
+            st.caption("Scores refer to the encoded positive class: "+str(result["encoder"].classes_[1])+". They are not calibrated patient risk probabilities.")
+            st.session_state["last_screen"]={"Random Forest":rf,"Quantum VQC":q,"Hybrid":hybrid}
     elif page=="Quantum Lab":
         st.subheader("Variational Quantum Classifier")
-        st.write("Four selected, scaled features are angle-encoded into four qubits. Trainable entangling layers transform the state, and a Pauli-Z expectation value is measured.")
-        st.code("AngleEmbedding(features, rotation='Y')\nBasicEntanglerLayers(trainable_weights)\nMeasurement: expectation(PauliZ(0))",language="python")
-        st.metric("Qubits",4);st.metric("Training iterations",steps);st.metric("Quantum training time",f"{result['qtime']:.2f} sec")
-        st.success("Quantum circuit executed using PennyLane's local simulator.")
-        st.caption("Simulation demonstrates hybrid quantum-classical computation; it does not demonstrate quantum advantage.")
+        st.write("Four selected numeric features are angle-encoded into four simulated qubits. Trainable entangling layers are optimized with a classical optimizer; Pauli-Z measurement supplies the model score.")
+        st.code("AngleEmbedding(features, rotation='Y')\nBasicEntanglerLayers(trainable_weights)\nExpectation value: PauliZ(0)",language="python")
+        a,b=st.columns(2);a.metric("Qubits",4);b.metric("Training duration",f"{result['qtime']:.2f} s")
+        st.success("PennyLane local simulator executed successfully for this training run.")
+        st.caption("A simulator is classical software that emulates quantum-circuit behaviour. This experiment does not establish quantum advantage.")
     elif page=="Model Evaluation":
-        st.subheader("Held-out test performance")
-        frame=pd.DataFrame([{"Model":k,**v} for k,v in result["metrics"].items()]).set_index("Model")
+        st.subheader("Held-out evaluation")
+        st.caption("Stratified 75/25 split; metrics are from this dataset split only.")
+        frame=pd.DataFrame(result["metrics"]).T
         st.dataframe(frame.style.format("{:.3f}"),use_container_width=True)
-        metric=st.selectbox("Metric chart",["Accuracy","Precision","Recall","F1","ROC-AUC"])
-        st.plotly_chart(px.bar(frame.reset_index(),x="Model",y=metric,color="Model",title=f"{metric} comparison",template="plotly_dark"),use_container_width=True)
-        chosen=st.selectbox("Confusion matrix",list(result["probabilities"]))
-        pred=(result["probabilities"][chosen]>=.5).astype(int)
-        cm=confusion_matrix(result["ytest"],pred)
-        st.plotly_chart(px.imshow(cm,text_auto=True,x=["Predicted 0","Predicted 1"],y=["Actual 0","Actual 1"],title=chosen,template="plotly_dark"),use_container_width=True)
-        st.download_button("Download metrics CSV",frame.to_csv().encode(),file_name=f"{disease.lower().replace(' ','_')}_metrics.csv",mime="text/csv")
-    else:
-        st.subheader("Dataset and methodology")
-        st.write(f"**Source:** {result['source']}")
-        st.write(f"**Records:** {len(result['X'])} · **Input features:** {result['X'].shape[1]} · **Quantum features:** 4")
-        st.write("**Split:** stratified 75% training / 25% held-out testing, fixed random seed.")
-        st.write("**Preprocessing:** median imputation, standard scaling, ANOVA feature selection.")
-        st.write("**Classical models:** Logistic Regression, Random Forest, RBF SVM.")
-        st.write("**Quantum model:** PennyLane VQC with angle embedding and trainable entangling layers.")
-        st.write("**Hybrid model:** equal-weight average of Random Forest and VQC positive-class scores.")
-        st.dataframe(result["X"].head(10),use_container_width=True)
-        st.download_button("Download first 100 dataset rows",result["X"].head(100).to_csv(index=False).encode(),file_name="biovision_dataset_sample.csv",mime="text/csv")
+        metric=st.selectbox("Metric",["Accuracy","Precision","Recall","F1","ROC-AUC"])
+        st.plotly_chart(px.bar(frame.reset_index(names="Model"),x="Model",y=metric,color="Model",template="plotly_dark",title=metric+" comparison"),use_container_width=True)
+        model=st.selectbox("Confusion matrix model",list(result["probabilities"]))
+        cm=confusion_matrix(result["ytest"],(result["probabilities"][model]>=.5).astype(int))
+        st.plotly_chart(px.imshow(cm,text_auto=True,x=["Predicted 0","Predicted 1"],y=["Actual 0","Actual 1"],template="plotly_dark",title=model+" confusion matrix"),use_container_width=True)
+        st.download_button("Download evaluation metrics CSV",frame.to_csv().encode(),file_name="biovision_metrics.csv",mime="text/csv")
+    elif page=="Explainability":
+        st.subheader("Model explainability")
+        rf=result["models"]["Random Forest"]
+        importance=getattr(rf,"feature_importances_",np.zeros(4))
+        imp=pd.DataFrame({"Selected feature":result["features"],"Random Forest importance":importance})
+        st.plotly_chart(px.bar(imp,x="Selected feature",y="Random Forest importance",template="plotly_dark",title="Random Forest feature importance"),use_container_width=True)
+        st.write("Feature importance is a global model-level summary, not a causal explanation or a per-patient SHAP explanation.")
+        st.dataframe(imp.sort_values("Random Forest importance",ascending=False),use_container_width=True)
+    elif page=="AI Health Assistant":
+        st.subheader("Evidence-aware health information assistant")
+        rag=LocalHealthRAG()
+        question=st.text_area("Ask about screening, prevention or model limitations",placeholder="What does a screening test measure?")
+        if st.button("Retrieve guidance",type="primary") and question.strip():
+            answer,sources=rag.answer(question);st.write(answer)
+            st.markdown("**Retrieved knowledge sources**")
+            for s in sources: st.caption(s["topic"]+" · retrieval similarity "+str(round(s["score"],3)))
+        st.caption("This is a small local educational knowledge base, not a complete medical reference. For personal symptoms, consult a qualified clinician.")
+    elif page=="Image Review":
+        st.subheader("Optional image description")
+        st.warning("Image AI is not a validated diagnostic model. It will not identify disease or estimate malignancy.")
+        upload=st.file_uploader("Upload a medical-related image (JPG/PNG)",type=["jpg","jpeg","png"])
+        if upload:
+            image=Image.open(upload).convert("RGB");st.image(image,caption="Uploaded image preview",use_container_width=True)
+            if st.button("Describe visible image features"):
+                st.write(gemini_image_review(upload,gemini_key))
+    elif page=="Reports & Data":
+        st.subheader("Research report and dataset")
+        st.write("**Dataset source:** "+result["source"])
+        st.write("**Records:** "+str(len(result["X"]))+" · **features:** "+str(result["X"].shape[1]))
+        st.write("**Selected quantum features:** "+", ".join(result["features"]))
+        st.dataframe(result["X"].head(12),use_container_width=True)
+        st.download_button("Download sample dataset CSV",result["X"].head(100).to_csv(index=False).encode(),file_name="biovision_dataset_sample.csv",mime="text/csv")
+        pdf=build_report(disease+" benchmark evaluation",result["source"],result["metrics"],st.session_state.get("last_screen"),"Research prototype; not clinically validated.")
+        st.download_button("Download PDF research report",pdf,file_name="BioVision_AI_Research_Report.pdf",mime="application/pdf")
+        st.markdown("### Methodology")
+        st.write("Median imputation, standard scaling, ANOVA feature selection, stratified 75/25 split, three classical baselines, PennyLane VQC and equal-weight RF/VQC score fusion.")
 
 if __name__=="__main__": main()
