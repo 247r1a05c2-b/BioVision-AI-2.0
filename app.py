@@ -190,6 +190,22 @@ def main():
             st.caption("Experimental model scores only. They are not calibrated probabilities of disease.")
         return
 
+    if disease in st.session_state.get("custom_diseases", {}) and page!="Patient Screening":
+        bundle=st.session_state["custom_diseases"][disease]
+        if page=="Model Evaluation":
+            st.subheader(disease+" — uploaded dataset evaluation")
+            st.caption("Evaluation method: "+bundle["split_label"])
+            frame=pd.DataFrame(bundle["metrics"]).T
+            st.dataframe(frame.style.format("{:.3f}"),use_container_width=True)
+            metric=st.selectbox("Metric",["Accuracy","Precision","Recall","F1","ROC-AUC"],key="custom_metric")
+            st.plotly_chart(px.bar(frame.reset_index(names="Model"),x="Model",y=metric,color="Model",template="plotly_dark"),use_container_width=True)
+            model=st.selectbox("Confusion matrix model",list(bundle["probabilities"]),key="custom_cm_model")
+            cm=confusion_matrix(bundle["ytest"],(bundle["probabilities"][model]>=0.5).astype(int))
+            st.plotly_chart(px.imshow(cm,text_auto=True,template="plotly_dark",title=model+" confusion matrix"),use_container_width=True)
+            return
+        st.info("The selected custom disease is available in Patient Screening and Model Evaluation. Select one of the built-in datasets to use the other research modules.")
+        return
+
     with st.spinner("Preparing a small quantum training batch and classical benchmarks. The first run may take a short moment..."):
         try: result=train_all(disease,steps)
         except Exception as exc:
