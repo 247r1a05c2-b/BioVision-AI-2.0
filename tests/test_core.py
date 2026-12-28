@@ -67,3 +67,18 @@ class CoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HybridQuantumPipelineTests(unittest.TestCase):
+    def test_binary_preprocessing_selects_four_features(self):
+        import numpy as np
+        import pandas as pd
+        from sklearn.datasets import make_classification
+        from data_pipeline import prepare_dataset
+        X,y=make_classification(n_samples=120,n_features=6,n_informative=3,random_state=7)
+        frame=pd.DataFrame(X,columns=[f"f{i}" for i in range(6)])
+        train,test,ytrain,ytest,prep,encoder,features=prepare_dataset(frame,pd.Series(y))
+        self.assertEqual(train.shape[1],4)
+        self.assertEqual(test.shape[1],4)
+        self.assertEqual(len(ytrain)+len(ytest),120)
+        self.assertEqual(len(features),4)
