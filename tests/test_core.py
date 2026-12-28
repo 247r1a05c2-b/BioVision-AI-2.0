@@ -14,7 +14,7 @@ def test_preprocessing_splits_and_selects_four_features():
     assert len(features)==4
 
 def test_quantum_classifier_returns_bounded_probabilities():
-    X,y=make_classification(n_samples=16,n_features=4,n_informative=3,random_state=9)
+    X,y=make_classification(n_samples=16,n_features=4,n_informative=3,n_redundant=0,random_state=9)
     model=QuantumClassifier(n_qubits=4,steps=1)
     model.fit(X,y)
     scores=model.predict_proba(X[:3])
