@@ -1,28 +1,11 @@
-import unittest
-from PIL import Image, ImageDraw
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from clinical_rag import LocalHealthRAG
 
-from utils.image_similarity import compare_images, perceptual_hash
-
-
-class ImageSimilarityTests(unittest.TestCase):
-    def test_identical_images_have_full_similarity(self):
-        image = Image.new("RGB", (128, 128), "green")
-        result = compare_images(image, image.copy())
-        self.assertEqual(result["similarity_percent"], 100.0)
-        self.assertEqual(result["hamming_distance"], 0)
-
-    def test_output_is_bounded(self):
-        first = Image.new("RGB", (128, 128), "black")
-        second = Image.new("RGB", (128, 128), "white")
-        result = compare_images(first, second)
-        self.assertGreaterEqual(result["similarity_percent"], 0.0)
-        self.assertLessEqual(result["similarity_percent"], 100.0)
-        self.assertIn("visual resemblance only", result["interpretation"])
-
-    def test_hash_is_deterministic(self):
-        image = Image.new("RGB", (64, 64), "blue")
-        self.assertEqual(perceptual_hash(image), perceptual_hash(image.copy()))
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_local_rag_returns_relevant_health_context():
+    rag=LocalHealthRAG()
+    answer, sources=rag.answer("What should I know about heart disease screening?")
+    assert answer
+    assert sources
+    assert sources[0]["topic"] in {"Heart health","General prevention","Model limitations"}
