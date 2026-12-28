@@ -1,27 +1,10 @@
 services:
   - type: web
-    name: biovision-ai-2
+    name: biovision-hybrid-quantum
     runtime: python
     plan: free
+    region: singapore
+    branch: hybrid-quantum-rebuild
     buildCommand: pip install -r requirements.txt
-    startCommand: python scripts/start_render.py
+    startCommand: streamlit run app.py --server.port $PORT --server.address 0.0.0.0
     healthCheckPath: /_stcore/health
-    envVars:
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash
-      - key: BIOVISION_ENABLE_HISTORY
-        value: "false"
-      - key: PYTHON_VERSION
-        value: 3.12.8
-      - key: OIDC_CLIENT_ID
-        sync: false
-      - key: OIDC_CLIENT_SECRET
-        sync: false
-      - key: OIDC_COOKIE_SECRET
-        sync: false
-      - key: OIDC_REDIRECT_URI
-        sync: false
-      - key: BIOVISION_REQUIRE_AUTH
-        value: "false"
