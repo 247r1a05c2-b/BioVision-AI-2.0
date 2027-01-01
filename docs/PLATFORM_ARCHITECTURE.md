@@ -20,13 +20,13 @@ Multi-modal input (medical/biological images, clinical CSVs, vital signs and ECG
 | LSTM grouped sequence branch | Optional PyTorch module; install optional requirements |
 | LSTM embedding → classical/VQC branch | Implemented when deep dependencies and sufficient labelled sequences are available |
 | Grad-CAM attention overlay | Implemented for ResNet18; attention is not lesion segmentation |
-| Account-scoped disease knowledge retrieval | TF-IDF retrieval implemented; no LLM generation |
+| Account-scoped disease knowledge retrieval | TF-IDF retrieval and optional Gemini grounded generation implemented; requires GEMINI_API_KEY |
 | Add new disease and train custom model | Implemented after labelled data is supplied |
 | Dashboard, history, feedback and saved models | Implemented |
 | Unified SQLite/PostgreSQL persistence | Implemented; hosted persistence requires configured PostgreSQL |
 | IBM Quantum execution | Optional real hardware circuit demonstration |
 | Lesion segmentation / medical-grade heatmaps | Not implemented |
-| Production LLM with grounded RAG answer generation | Not implemented |
+| LLM answer generation | Optional Gemini grounded generation implemented; requires GEMINI_API_KEY |
 | Clinical validation | Not established |
 
 ## Running the optional deep learning branch
