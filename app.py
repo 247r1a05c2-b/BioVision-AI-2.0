@@ -7,7 +7,7 @@ from utils.quantum_image import train_from_image_zip, predict_image
 from utils.quantum_hardware import run_ibm_hardware_circuit
 from utils.quantum_artifacts import save_artifact, list_artifacts, load_artifact, delete_artifact
 from utils.clinical_validation import evaluate_manifest
-from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases, record_event, get_events
+from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases, record_event, get_events\nfrom utils.rag_engine import retrieve_disease_knowledge
 
 st.set_page_config(page_title="Hybrid Quantum Machine Learning Platform for Early Disease Detection",page_icon="⚛️",layout="wide")
 st.markdown("""
@@ -208,7 +208,56 @@ def hardware_page():
    st.success(f"Job {r['job_id']} completed on {r['backend']}"); st.json(r["counts"])
   except Exception as e: st.error(str(e))
 
-def validation_page():
+
+def deep_learning_page(user):
+ st.title("🧠 Deep Learning Studio — ResNet18 & LSTM")
+ st.warning("Install optional dependencies locally with: pip install -r requirements-deep-learning.txt. The hosted free instance may not have enough memory for PyTorch training.")
+ t1,t2=st.tabs(["Medical image CNN / ResNet18","ECG / EEG / PPG sequence LSTM"])
+ with t1:
+  z=st.file_uploader("Image ZIP with exactly two class folders",type=["zip"],key="resnet_zip")
+  epochs=st.slider("Training epochs",1,12,4,key="resnet_epochs")
+  if z and st.button("Train ResNet18",type="primary"):
+   try:
+    from utils.deep_learning import train_resnet18_zip
+    with st.spinner("Training ResNet18 from scratch; CPU training may take several minutes…"): model=train_resnet18_zip(z,epochs=epochs)
+    mid=save_artifact(user,z.name,"resnet18",model,{"history":model["history"],"counts":model["counts"],"architecture":model["architecture"]})
+    record_event(user,"training",z.name,"ResNet18 trained")
+    st.success(f"ResNet18 model saved as #{mid}."); st.line_chart(pd.DataFrame(model["history"]).set_index("epoch"))
+    st.json({"classes":model["classes"],"counts":model["counts"],"device":model["device_used"],"architecture":model["architecture"]})
+   except Exception as e: st.error(str(e))
+ with t2:
+  f=st.file_uploader("Long-form labelled signal CSV",type=["csv"],key="lstm_csv")
+  if f:
+   df=pd.read_csv(f); st.write(f"{len(df)} rows · {len(df.columns)} columns"); st.dataframe(df.head())
+   group=st.selectbox("Recording / patient-group ID",list(df.columns),key="lstm_group_train")
+   timecol=st.selectbox("Time-step column",[x for x in df.columns if x!=group],key="lstm_time_train")
+   target=st.selectbox("Binary sequence target",[x for x in df.columns if x not in [group,timecol]],key="lstm_target")
+   nums=[x for x in df.columns if x not in [group,timecol,target] and pd.api.types.is_numeric_dtype(df[x])]
+   features=st.multiselect("Signal features",nums,default=nums[:min(8,len(nums))],key="lstm_features")
+   epochs=st.slider("LSTM epochs",1,40,12,key="lstm_epochs")
+   if st.button("Train LSTM sequence model",type="primary",disabled=not features):
+    try:
+     from utils.deep_learning import train_lstm_csv
+     with st.spinner("Training grouped-sequence LSTM…"): model=train_lstm_csv(df,target,group,timecol,features,epochs=epochs)
+     mid=save_artifact(user,f.name,"lstm",model,{"history":model["history"],"n_sequences":model["n_sequences"],"architecture":model["architecture"]})
+     record_event(user,"training",f.name,"LSTM trained")
+     st.success(f"LSTM model saved as #{mid}."); st.line_chart(pd.DataFrame(model["history"]).set_index("epoch"))
+     st.json({"classes":model["classes"],"sequences":model["n_sequences"],"architecture":model["architecture"]})
+    except Exception as e: st.error(str(e))
+ st.caption("For defensible results, group all windows from the same patient/recording into a single split. This implementation splits by recording ID; use de-identified, licensed data.")
+
+def knowledge_rag_page(user):
+ st.title("📚 Disease Knowledge Retrieval (RAG)")
+ st.write("Search your account's disease descriptions, symptoms and prevention/reference notes using TF-IDF retrieval.")
+ q=st.text_area("Describe the question or symptoms to retrieve relevant notes")
+ if st.button("Retrieve knowledge",type="primary",disabled=not q.strip()):
+  rows=retrieve_disease_knowledge(q,list_diseases(user))
+  if not rows: st.info("No matching notes found. Add a disease and reviewed knowledge notes first.")
+  for item in rows:
+   with st.expander(f"{item['disease']} · relevance {item['score']:.2f}",expanded=True):
+    st.write(item["retrieved_context"]); st.caption(item["source"])
+  st.warning("This is retrieval of user-entered notes, not an LLM diagnosis or a validated treatment recommendation. Verify all guidance with qualified professionals.")
+\ndef validation_page():
  st.title("Independent Clinical / Domain Validation"); st.warning("Software cannot declare clinical validity.")
  st.write("Manifest columns: image_id, group_id, domain, split, true_label, predicted_label, reviewer_id, adjudicated, source_id.")
  template=pd.DataFrame(columns=["image_id","group_id","domain","split","true_label","predicted_label","reviewer_id","adjudicated","source_id"])
@@ -228,7 +277,7 @@ def main():
  user=st.session_state.user["username"]
  with st.sidebar:
   st.markdown("## ⚛️ Hybrid Quantum Platform"); st.caption("Account: "+user)
-  page=st.radio("Navigation",["Dashboard","Data Collection","Preprocessing & Training","Disease Detection","Add New Disease","Analytics Dashboard","Feedback Loop","Quantum Hardware","Clinical Validation","Saved Models","Architecture"])
+  page=st.radio("Navigation",["Dashboard","Data Collection","Preprocessing & Training","Disease Detection","Add New Disease","Analytics Dashboard","Feedback Loop","Quantum Hardware","Clinical Validation","Deep Learning Studio","Disease Knowledge RAG","Saved Models","Architecture"])
   if st.button("Sign out"): del st.session_state.user; st.rerun()
  if page=="Dashboard": dashboard(user)
  elif page=="Data Collection": data_page()
@@ -238,7 +287,7 @@ def main():
  elif page=="Analytics Dashboard": analytics_page(user)
  elif page=="Feedback Loop": feedback_page(user)
  elif page=="Quantum Hardware": hardware_page()
- elif page=="Clinical Validation": validation_page()
+ elif page=="Clinical Validation": validation_page()\n elif page=="Deep Learning Studio": deep_learning_page(user)\n elif page=="Disease Knowledge RAG": knowledge_rag_page(user)
  elif page=="Saved Models":
   st.title("Saved Models"); rows=list_artifacts(user)
   if rows:
