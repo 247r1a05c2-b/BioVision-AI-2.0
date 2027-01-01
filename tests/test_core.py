@@ -1,25 +1,30 @@
-import sys
-from pathlib import Path
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pandas as pd
 from sklearn.datasets import make_classification
-from data_pipeline import prepare_dataset
-from quantum_engine import QuantumClassifier
+from utils.hybrid_quantum import QuantumClassifier, train_models
+from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases
 
-def test_preprocessing_splits_and_selects_four_features():
-    X,y=make_classification(n_samples=120,n_features=6,n_informative=3,random_state=7)
-    frame=pd.DataFrame(X,columns=[f"f{i}" for i in range(6)])
-    train,test,ytrain,ytest,prep,encoder,features=prepare_dataset(frame,pd.Series(y))
-    assert train.shape==(90,4)
-    assert test.shape==(30,4)
-    assert len(ytrain)+len(ytest)==120
-    assert len(features)==4
-
-def test_quantum_classifier_returns_bounded_probabilities():
+def test_quantum_classifier_outputs_bounded_scores():
     X,y=make_classification(n_samples=16,n_features=4,n_informative=3,n_redundant=0,random_state=9)
-    model=QuantumClassifier(n_qubits=4,steps=1)
-    model.fit(X,y)
+    model=QuantumClassifier(steps=1).fit(X,y)
     scores=model.predict_proba(X[:3])
     assert scores.shape==(3,)
     assert np.all(scores>=0) and np.all(scores<=1)
+
+def test_training_bundle_contains_classical_and_quantum_comparison():
+    X,y=make_classification(n_samples=48,n_features=6,n_informative=3,random_state=11)
+    bundle=train_models(pd.DataFrame(X,columns=[f"feature_{i}" for i in range(6)]),pd.Series(y),steps=1)
+    assert bundle["n_rows"]==48
+    assert "Random Forest" in bundle["metrics"]
+    assert "Logistic Regression" in bundle["metrics"]
+    assert len(bundle["selected_features"])==4
+
+def test_private_disease_catalogue_and_password_auth(tmp_path,monkeypatch):
+    monkeypatch.setenv("PLATFORM_DATA_DIR",str(tmp_path))
+    init_store()
+    register("researcher_1","a-unique-password-123")
+    assert authenticate("researcher_1","a-unique-password-123")["username"]=="researcher_1"
+    assert authenticate("researcher_1","wrong-password") is None
+    add_disease("researcher_1","Test condition","Human","Description","Cough","Reviewed notes")
+    assert list_diseases("researcher_1")[0]["name"]=="Test condition"
+    assert list_diseases("another_user")==[]
