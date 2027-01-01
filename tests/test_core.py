@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 from sklearn.datasets import make_classification
 from utils.hybrid_quantum import QuantumClassifier, train_models
+import utils.platform_store as store
 from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases
 
 def test_quantum_classifier_outputs_bounded_scores():
@@ -20,7 +21,7 @@ def test_training_bundle_contains_classical_and_quantum_comparison():
     assert len(bundle["selected_features"])==4
 
 def test_private_disease_catalogue_and_password_auth(tmp_path,monkeypatch):
-    monkeypatch.setenv("PLATFORM_DATA_DIR",str(tmp_path))
+    monkeypatch.setattr(store,"DB_PATH",tmp_path/"platform.db")
     init_store()
     register("researcher_1","a-unique-password-123")
     assert authenticate("researcher_1","a-unique-password-123")["username"]=="researcher_1"
