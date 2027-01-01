@@ -73,7 +73,7 @@ def results(bundle,title):
 
 def dashboard(user):
  banner(); events=get_events(user); diseases=list_diseases(user); models=list_artifacts(user)
- a,b,c,d=st.columns(4); a.metric("Diseases",len(diseases)); b.metric("Saved models",len(models)); c.metric("Analyses",sum(e["event_type"]=="prediction" for e in events)); d.metric("Feedback",sum(e["event_type"]=="feedback" for e in events))
+ a,b,c,d,e=st.columns(5); a.metric("Diseases",len(diseases)); b.metric("Datasets",len(list_datasets(user))); c.metric("Saved models",len(models)); d.metric("Analyses",sum(x["event_type"]=="prediction" for x in events)); e.metric("Feedback",sum(x["event_type"]=="feedback" for x in events))
  st.subheader("Platform workflow")
  cols=st.columns(5)
  for col,ico,name,desc in zip(cols,["📥","🧹","⚛️","🩺","📊"],["Data collection","Preprocessing","Hybrid AI/Quantum","Disease detection","Analytics"],["Images · clinical · signals","Cleaning · augmentation · features","Classical + VQC fusion","Evidence & explainability","Metrics · feedback"]):
@@ -116,6 +116,8 @@ def dataset_library_page(user):
    if uploaded is None: raise ValueError("Choose a CSV or ZIP file first.")
    if uploaded.size>MAX_DATASET_BYTES: raise ValueError("File exceeds the 200 MB upload limit.")
    did=save_dataset(user,dataset_name,disease_name,domain,uploaded.name,uploaded.getvalue())
+   if disease_name.strip().lower() not in {d["name"].lower() for d in list_diseases(user)}:
+    add_disease(user,disease_name,domain,"Dataset-linked research entry. Add reviewed disease information in Add New Disease.","","")
    record_event(user,"dataset",disease_name,f"Saved dataset #{did}: {uploaded.name}")
    st.success(f"Dataset saved to your account as #{did}.")
   except Exception as e: st.error(str(e))
