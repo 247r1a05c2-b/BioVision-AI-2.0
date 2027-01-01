@@ -1,77 +1,86 @@
 # Hybrid Quantum Machine Learning Platform for Early Disease Detection
 
-A standalone research application for MedTech, BioTech and HealthTech. This repository contains one project only: the Hybrid Quantum Machine Learning Platform for Early Disease Detection. It is not a BioVision product and does not depend on another application.
+A standalone research prototype for MedTech, BioTech and HealthTech. This repository contains one project: the Hybrid Quantum Machine Learning Platform for Early Disease Detection.
 
-## Architecture
+## Architecture and modules
 
-1. Multi-modal data collection: labelled medical/biological image archives, clinical CSVs, vital signs and biosignal CSVs, plus public datasets.
-2. Preprocessing and feature engineering: data inspection, numeric conversion, missing-value imputation, scaling, feature selection and safe image extraction.
-3. Classical ML: Logistic Regression, Random Forest and SVM baselines.
-4. Quantum ML: four-qubit PennyLane variational quantum classifier (angle embedding, trainable entangling layers and Pauli-Z measurement).
-5. Hybrid fusion: compare classical models, VQC and a simple Random Forest + VQC score blend.
-6. Disease detection and explainability: model scores, selected features, confusion matrix, ROC curves and class-level metrics.
-7. Add new disease: per-account disease catalogue with category, symptoms, descriptions and knowledge notes; train a model by uploading labelled data.
-8. Analytics and feedback loop: account-scoped prediction history, score distributions, feedback records and explicit retraining.
-9. Deployment and security: Streamlit web app, account registration, salted scrypt password hashes, SQLite locally and PostgreSQL when DATABASE_URL is set.
+1. **Multi-modal data** — labelled medical/biological image ZIPs, clinical CSVs, numeric biosignal sequences and public benchmark datasets.
+2. **Preprocessing** — CSV validation, missing-value imputation, scaling, feature selection, image resizing/normalization and grouped signal sequence preparation.
+3. **Classical ML** — Logistic Regression, Random Forest and SVM.
+4. **Quantum ML** — four-qubit PennyLane variational quantum classifier with angle embedding and trainable entangling layers on a classical state-vector simulator.
+5. **Deep image learning (optional)** — ResNet18 trained from scratch on labelled image folders, Grad-CAM attention visualization, and a second-stage classical/VQC model trained on learned CNN embeddings.
+6. **Deep signal learning (optional)** — bidirectional LSTM trained on grouped ECG/EEG/PPG-like sequence CSVs, with classical/VQC classification on learned sequence embeddings.
+7. **Hybrid fusion** — classical and quantum models are evaluated side-by-side; the learned ResNet/LSTM representations can also feed the VQC branch. Fusion scores are experimental and uncalibrated.
+8. **Disease knowledge retrieval** — account-scoped TF-IDF retrieval over disease descriptions, symptoms and user-entered reference notes. This prepares retrieved context; it is not an LLM or autonomous medical advice.
+9. **Continuous learning** — private disease catalogue, labelled custom dataset training, explicit retraining, saved models and feedback records.
+10. **Analytics and validation** — class distribution, score plots, confusion matrix, ROC curves, group leakage checks and an independently adjudicated validation-manifest evaluator.
+11. **Persistence/security** — salted scrypt account passwords, account-scoped disease/history/model records, SQLite locally and PostgreSQL when `DATABASE_URL` is configured.
 
 ## Run locally (Windows / Anaconda Prompt)
 
     conda create -n quantum-health python=3.12 -y
     conda activate quantum-health
+    git clone -b hybrid-quantum-rebuild https://github.com/247r1a05c2-b/BioVision-AI-2.0.git
+    cd BioVision-AI-2.0
     pip install -r requirements.txt
     streamlit run app.py
 
-Open the local URL printed by Streamlit (normally http://localhost:8501). Create an account in the application. The app creates its database tables automatically.
+Open the local URL (normally http://localhost:8501) and create an account.
 
-## Deploy
+### Enable ResNet18 and LSTM
 
-The app is configured for Render with a Python runtime and Streamlit health endpoint. Set DATABASE_URL to a PostgreSQL connection string in the Render service environment for persistent hosted storage. Without it, SQLite is used; on ephemeral hosting, local SQLite may be reset on redeploy or instance replacement.
+Deep learning is an optional dependency to keep the hosted lightweight app from exceeding free-tier memory:
 
-## Data sources
+    pip install -r requirements-deep-learning.txt
 
-- Wisconsin Diagnostic Breast Cancer: scikit-learn public dataset mirror.
-- Heart Disease: UCI Machine Learning Repository dataset ID 45.
-- Diabetes Health Indicators: UCI Machine Learning Repository dataset ID 891.
-- User-supplied data: CSV or a ZIP containing two labelled image folders.
+Then restart Streamlit and open **Deep Learning Studio**. PyTorch/torchvision CPU training can take several minutes. CUDA users should install a matching PyTorch build from the official PyTorch installation selector.
 
-Public UCI datasets are fetched on demand. If retrieval fails, the application reports the error; it does not silently replace missing data with synthetic samples. Only upload licensed, de-identified data.
+## Use the application
 
-## Supported custom datasets
+1. Register and sign in.
+2. Add a disease in **Add New Disease** and enter reviewed notes.
+3. Load a public dataset or upload a licensed, de-identified labelled CSV/image ZIP.
+4. Train tabular models in **Preprocessing & Training** or deep image/signal models in **Deep Learning Studio**.
+5. Inspect training metrics and saved models.
+6. Open **Disease Detection** to test images, tabular features or signal recordings.
+7. Use **Disease Knowledge RAG** to retrieve matching notes from your own disease catalogue.
+8. Review analytics, feedback and held-out evaluation in the corresponding pages.
 
-### Tabular / clinical / biosignal CSV
-Use numeric input features and one binary target column. At least 24 labelled rows and eight rows per class are required by the current benchmark trainer. An optional independent test CSV must contain the same feature columns and target labels.
+## Dataset formats
+
+### Tabular clinical CSV
+Use numeric feature columns and one binary target column. At least 24 labelled rows and eight rows per class are required. The optional independent test CSV must contain the same feature columns and target labels.
 
 ### Image ZIP
-Use exactly two class directories, e.g.:
+Use exactly two class folders, for example:
 
     dataset.zip
-      healthy/
-        image001.jpg
-        image002.jpg
-      disease/
-        image101.jpg
-        image102.jpg
+      healthy/image001.jpg
+      healthy/image002.jpg
+      disease/image101.jpg
+      disease/image102.jpg
 
-At least 24 readable images and eight per class are required. Four transparent features are extracted (mean red, green and blue channels, grayscale texture standard deviation) and passed to the same classical/VQC trainer. This is a baseline bridge from images to quantum ML, not a medical-grade CNN or pretrained image encoder.
+The lightweight image baseline extracts mean RGB and grayscale texture statistics. The optional ResNet18 branch learns image features and uses Grad-CAM for model attention. At least 10 readable images per class are required for ResNet training; larger, subject-separated datasets are strongly recommended.
 
-## Quantum implementation and limitations
+### Signal sequence CSV
+Long-form format: one row per timestep, with a recording/patient-group ID, a sortable time/timestep column, numeric signal features and one constant binary target per recording. The LSTM splits by recording ID to reduce window-level leakage. At least 20 recordings are required; more are recommended. Do not put the same patient's recordings into both train and test cohorts.
 
-The VQC uses four qubits on PennyLane's classical state-vector simulator. It does not run on quantum hardware. The separate IBM Quantum page submits a four-qubit circuit to real hardware when the user provides an IBM Quantum token and has access to an operational backend. That hardware circuit is a demonstration, not quantum training of the disease classifier.
+## Public datasets
 
-The current release does not include production CNN/ResNet training, LSTM/Transformer sequence models, automated lesion segmentation/heatmaps, or prospective clinical validation. Biosignal CSVs are currently treated as numeric tabular/window features. These are explicit next development phases, not claimed features.
+- Wisconsin Diagnostic Breast Cancer: scikit-learn public dataset.
+- Heart Disease: UCI Machine Learning Repository dataset ID 45.
+- Diabetes Health Indicators: UCI Machine Learning Repository dataset ID 891.
 
-The hybrid score is a simple 50/50 average of Random Forest and VQC outputs and is not calibrated. A model score is not a patient-specific disease probability. No quantum advantage is claimed.
+Public UCI datasets are fetched on demand. If retrieval fails, the app reports the error; it does not silently substitute synthetic data. Only use datasets whose licences and consent permit the intended use.
+
+## Persistence and deployment
+
+The account tables and saved model artefacts use the same database path. Locally, SQLite is created in `database/platform.db`. On Render, configure a managed PostgreSQL `DATABASE_URL` to persist records across ephemeral instance replacement. Do not rely on the free instance's local filesystem for durable data. The deployed lightweight service does not install PyTorch by default; install the optional dependencies in a suitable host or use local training.
+
+## Quantum and hardware limitations
+
+The PennyLane VQC executes on a classical state-vector simulator. The optional IBM Quantum page sends a separate four-qubit circuit to an available IBM backend when the user supplies a token. This is a hardware execution demonstration, not training the disease classifier on quantum hardware. No quantum advantage is claimed.
 
 ## Clinical and safety boundary
 
-This is a student research prototype, not a medical device or clinical decision-support system. Benchmark scores do not prove early-detection benefit, clinical validity, generalizability, patient-level calibration or regulatory clearance. Qualified professionals must interpret any health-related information. Never use the application for emergencies or treatment decisions.
-
-## Project structure
-
-- app.py — Streamlit application and navigation.
-- utils/hybrid_quantum.py — classical and PennyLane VQC training.
-- utils/quantum_image.py — image feature extraction and image-model inference.
-- utils/quantum_hardware.py — optional IBM Quantum circuit execution.
-- utils/quantum_artifacts.py — account-scoped model persistence.
-- utils/platform_store.py — accounts, disease catalogue and feedback/history.
-- utils/clinical_validation.py — independent manifest metrics and leakage checks.
+This is a student research prototype, not a medical device or clinical decision-support system. Benchmark accuracy does not establish early-detection benefit, clinical validity, generalizability, patient-level calibration or regulatory clearance. Clinical validation requires ethically approved prospective cohorts, representative independent external data, qualified adjudicators, calibration analysis and appropriate regulatory review. Never use this application for emergencies or treatment decisions.
