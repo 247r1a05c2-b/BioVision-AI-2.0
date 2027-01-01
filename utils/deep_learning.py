@@ -52,7 +52,7 @@ def train_resnet18_zip(uploaded_zip, epochs=4, batch_size=16, image_size=160):
     class ImageDS(Dataset):
         def __init__(self,rows,train):
             self.rows=rows
-            self.tf=transforms.Compose(([transforms.RandomHorizontalFlip(),transforms.RandomRotation(8)] if train else [])+[transforms.Resize((image_size,image_size)),transforms.ToTensor(),transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
+            self.tf=transforms.Compose(([transforms.RandomRotation(5)] if train else [])+[transforms.Resize((image_size,image_size)),transforms.ToTensor(),transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
         def __len__(self): return len(self.rows)
         def __getitem__(self,i):
             im,label=self.rows[i]
@@ -136,8 +136,8 @@ def train_lstm_csv(frame,target,group_column,time_column,feature_columns,epochs=
         elif len(arr)<sequence_length:
             pad=np.repeat(arr[-1:, :],sequence_length-len(arr),axis=0); arr=np.concatenate([arr,pad])
         groups.append((arr,labels.index(g[target].iloc[0])))
-    if len(groups)<30: raise ValueError("Need at least 30 independent labelled sequences after grouping (15 per class recommended minimum).")
-    rng=np.random.default_rng(42); order=rng.permutation(len(groups)); cut=max(1,int(len(order)*.8)); tr,va=order[:cut],order[cut:]
+    if len(groups)<30: raise ValueError("Need at least 30 independent labelled sequences after grouping.")\n    group_class_counts=np.bincount([label for _,label in groups],minlength=2)\n    if group_class_counts.min()<15: raise ValueError("Need at least 15 independent recordings per class for the grouped LSTM training split.")
+    rng=np.random.default_rng(42); tr=[]; va=[]\n    for cls in (0,1):\n        ids=np.flatnonzero(y==cls); rng.shuffle(ids); cut=max(1,int(len(ids)*.8)); tr.extend(ids[:cut].tolist()); va.extend(ids[cut:].tolist())\n    tr=np.asarray(tr,dtype=int); va=np.asarray(va,dtype=int)\n    if len(va)<2: raise ValueError("Need at least two held-out sequences across both classes.")
     X=np.stack([x for x,_ in groups]); y=np.array([y for _,y in groups],dtype=np.int64)
     mean=X[tr].mean(axis=(0,1),keepdims=True); std=X[tr].std(axis=(0,1),keepdims=True)+1e-6; X=np.clip((X-mean)/std,-8,8)
     xt=torch.tensor(X[tr],dtype=torch.float32); yt=torch.tensor(y[tr],dtype=torch.long)
