@@ -87,3 +87,20 @@ def test_dataset_store_rejects_unsupported_and_oversized_files(tmp_path,monkeypa
         dataset_store.save_dataset("user","bad","Disease","Human","data.exe",b"abc")
     with pytest.raises(ValueError):
         dataset_store.save_dataset("user","large","Disease","Human","data.csv",b"x"*(dataset_store.MAX_DATASET_BYTES+1))
+
+
+def test_dataset_store_rejects_temporary_session_owner(tmp_path,monkeypatch):
+    from utils import dataset_store
+    monkeypatch.setattr(dataset_store,"DB_PATH",tmp_path/"platform.db")
+    import pytest
+    with pytest.raises(ValueError,match="persistent account"):
+        dataset_store.save_dataset("session:temporary","demo","Disease","Human","demo.csv",b"x,y\\n1,0\\n")
+
+def test_artifact_store_roundtrip_and_account_isolation(tmp_path,monkeypatch):
+    from utils import quantum_artifacts as artifacts
+    monkeypatch.setattr(artifacts,"DB_PATH",tmp_path/"platform.db")
+    model_id=artifacts.save_artifact("researcher_1","test model","tabular",{"classes":["no","yes"],"weights":[1,2]},{"accuracy":0.8})
+    loaded=artifacts.load_artifact("researcher_1",model_id)
+    assert loaded["classes"]==["no","yes"]
+    assert artifacts.list_artifacts("another_user")==[]
+    assert artifacts.delete_artifact("researcher_1",model_id)==1
