@@ -1,575 +1,264 @@
 from __future__ import annotations
+import numpy as np, pandas as pd, plotly.express as px, plotly.graph_objects as go, streamlit as st
+from PIL import Image
+from sklearn.metrics import confusion_matrix, roc_curve
+from utils.hybrid_quantum import load_dataset, train_models
+from utils.quantum_image import train_from_image_zip, predict_image
+from utils.quantum_hardware import run_ibm_hardware_circuit
+from utils.quantum_artifacts import save_artifact, list_artifacts, load_artifact, delete_artifact
+from utils.clinical_validation import evaluate_manifest
+from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases, record_event, get_events
 
-import io
-import json
-import os
-import uuid
-from pathlib import Path
-from collections import Counter
-
-import pandas as pd
-import plotly.express as px
-import streamlit as st
-from PIL import Image, ImageOps, UnidentifiedImageError
-
-from utils.vision_rag import analyze_image, get_api_key, get_model_name, ask_assistant, test_gemini_connection, load_knowledge_base
-from utils.segmentation import segment_region
-from utils.auth import identity, render_auth_gate
-from utils.image_similarity import compare_images
-from utils.evaluation import add_review, calculate_metrics, load_reviews, export_reviews
-from utils.report_generator import build_pdf
-from utils.storage import (
-    init_db, history_enabled, save_history, history_rows,
-    get_history_record, clear_history, export_history_csv, upsert_user,
-)
-from utils.voice import get_assistant, render_voice_controls
-from utils.quantum_platform import render_quantum_platform
-from utils.quantum_image import predict_image
-
-ROOT = Path(__file__).resolve().parent
-MAX_UPLOAD_MB = int(os.getenv("BIOVISION_MAX_UPLOAD_MB", "15"))
-MAX_IMAGE_SIDE = int(os.getenv("BIOVISION_MAX_IMAGE_SIDE", "1600"))
-
-st.set_page_config(
-    page_title="BioVision AI 2.0",
-    page_icon="🧬",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
+st.set_page_config(page_title="Hybrid Quantum Disease Detection Platform",page_icon="⚛️",layout="wide")
 st.markdown("""
 <style>
-:root{--bg:#071426;--panel:#0d2038;--panel2:#102944;--line:#1d4770;--cyan:#37c8f4;--blue:#397de5;--text:#e8f2ff;--muted:#9bb3cf;--green:#39d6a1}
-.stApp{background:linear-gradient(rgba(4,13,27,.88),rgba(4,13,27,.94)),url("https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=2200&q=85") center/cover fixed;color:var(--text)}
-[data-testid="stHeader"]{background:rgba(5,14,29,.72);backdrop-filter:blur(14px)}
-[data-testid="stSidebar"]{background:linear-gradient(180deg,rgba(7,25,47,.97),rgba(4,14,29,.98));border-right:1px solid #24527d}
-[data-testid="stSidebar"] *{color:#e8f2ff}
-.block-container{padding-top:1.2rem;padding-bottom:2.5rem;max-width:1500px}
-.hero{position:relative;overflow:hidden;min-height:250px;padding:2.5rem 2.6rem;border:1px solid rgba(91,190,238,.5);border-radius:26px;background:linear-gradient(90deg,rgba(4,19,39,.97) 0%,rgba(5,28,52,.82) 52%,rgba(5,22,43,.35) 100%),url("https://images.unsplash.com/photo-1579154341098-e4e158cc7f55?auto=format&fit=crop&w=2000&q=90") center 42%/cover;box-shadow:0 22px 65px #020914a8;margin-bottom:1.5rem}
-.hero:after{content:"";position:absolute;inset:auto -5% -90px 35%;height:180px;background:radial-gradient(ellipse,rgba(28,178,232,.25),transparent 68%);pointer-events:none}
-.hero h1{font-size:clamp(2.5rem,5vw,4rem);margin:.35rem 0;color:#f6fbff;letter-spacing:-2px;font-weight:800;text-shadow:0 4px 22px #001}
-.hero h1 span{color:#53d8ff}
-.hero p{color:#d2e8f8;margin:.65rem 0 0;font-size:1.08rem;max-width:700px;line-height:1.6}
-.kicker{color:#70e0ff;text-transform:uppercase;letter-spacing:2.4px;font-size:.76rem;font-weight:800}
-.panel{background:linear-gradient(145deg,rgba(16,43,69,.94),rgba(7,24,44,.94));backdrop-filter:blur(12px);border:1px solid rgba(75,151,203,.38);border-radius:18px;padding:1.15rem 1.3rem;margin:.35rem 0;box-shadow:0 12px 30px rgba(0,0,0,.16)}
-.panel-title{color:#78ddff;font-weight:750;font-size:1.08rem;margin-bottom:.5rem}
-.domain-card{min-height:170px;padding:1.25rem;border-radius:20px;border:1px solid rgba(99,190,235,.42);background-position:center;background-size:cover;box-shadow:0 14px 34px rgba(0,0,0,.24);display:flex;flex-direction:column;justify-content:flex-end}
-.domain-card h3{color:white;font-size:1.35rem;margin:0 0 .35rem;text-shadow:0 2px 12px #000}
-.domain-card p{color:#e4f4ff;margin:0;text-shadow:0 2px 10px #000}
-.stButton>button{transition:all .2s ease}
-.stButton>button:hover{border-color:#53d8ff;box-shadow:0 0 0 1px #53d8ff55,0 8px 22px #0018;transform:translateY(-1px)}
-.small-muted{color:#9bb3cf;font-size:.85rem}
-div[data-testid="stMetric"]{background:#0d2340;border:1px solid #244b73;padding:12px 14px;border-radius:14px}
-div[data-testid="stMetric"] label{color:#9bb3cf}
-.stButton>button[kind="primary"]{background:linear-gradient(90deg,#167fc1,#2563d9);border:1px solid #4bbde9;color:white;border-radius:10px;font-weight:700}
-.stButton>button{border-radius:10px;border:1px solid #2a527b}
-div[data-baseweb="select"]>div,div[data-baseweb="input"]>div,div[data-baseweb="textarea"]>div{background:#0b1e34;border-color:#244b73}
-hr{border-color:#244463}
-[data-testid="stExpander"]{border:1px solid #23496f;border-radius:12px;background:#0b1e34}
-[data-testid="stFileUploader"]{background:#0b1e34;border:1px dashed #2b6591;border-radius:12px;padding:10px}
-footer{visibility:hidden}
-</style>
-""", unsafe_allow_html=True)
+.stApp{background:linear-gradient(145deg,#071629,#0b2038 55%,#102d3c);color:#edf6ff}
+[data-testid="stSidebar"]{background:#0b2941}.block-container{padding-top:1rem;max-width:1500px}
+.hero{padding:25px;border:1px solid #28658b;border-radius:20px;background:linear-gradient(110deg,#0c3656,#102c4b 65%,#12465a);margin-bottom:18px}
+.hero h1{font-size:2.1rem;color:white;margin:0}.hero p{color:#c8e6ff;margin:.3rem 0}
+div[data-testid="stMetric"]{background:#102f4a;border:1px solid #285775;padding:12px;border-radius:12px}
+</style>""",unsafe_allow_html=True)
 
-AUTH_IDENTITY = render_auth_gate()
-if AUTH_IDENTITY["authenticated"]:
-    OWNER_ID = AUTH_IDENTITY["owner_id"]
-    upsert_user(OWNER_ID, AUTH_IDENTITY["email"], AUTH_IDENTITY["name"])
-else:
-    if "biovision_owner_id" not in st.session_state:
-        st.session_state["biovision_owner_id"] = uuid.uuid4().hex
-    OWNER_ID = "session:" + st.session_state["biovision_owner_id"]
-init_db()
-CAN_SAVE_HISTORY = history_enabled()
+def banner():
+ st.markdown('<div class="hero"><h1>⚛️ Hybrid Quantum Machine Learning Platform</h1><h2 style="color:#f7dc58">for Early Disease Detection</h2><p>MedTech · BioTech · HealthTech · AI/ML · Healthcare & BioTech</p><p>Smarter Detection. Healthier Tomorrow.</p></div>',unsafe_allow_html=True)
 
-def prepare_image(uploaded_file) -> Image.Image:
-    if uploaded_file is None:
-        raise ValueError("Choose an image first.")
-    size = getattr(uploaded_file, "size", None)
-    if size is not None and size > MAX_UPLOAD_MB * 1024 * 1024:
-        raise ValueError(f"Image is larger than the {MAX_UPLOAD_MB} MB upload limit.")
+def auth_page():
+ st.title("Platform access")
+ a,b=st.tabs(["Sign in","Create account"])
+ with a:
+  with st.form("signin"):
+   u=st.text_input("Username"); p=st.text_input("Password",type="password"); ok=st.form_submit_button("Sign in")
+  if ok:
+   user=authenticate(u,p)
+   if user: st.session_state.user=user; st.rerun()
+   else: st.error("Incorrect username or password.")
+ with b:
+  with st.form("signup"):
+   u=st.text_input("Create username"); p=st.text_input("Password (10+ characters)",type="password"); q=st.text_input("Confirm password",type="password"); ok=st.form_submit_button("Create account")
+  if ok:
+   try:
+    if p!=q: raise ValueError("Passwords do not match.")
+    register(u,p); st.success("Account created. Sign in.")
+   except Exception as e: st.error(str(e))
+ st.caption("Passwords use salted scrypt hashes. Use a unique password.")
+
+def save_model(user,bundle,name,kind,source):
+ payload={"schema_version":1,"name":name,"kind":kind,"features":bundle.get("features",[]),"classes":bundle["classes"],"preprocessor":bundle["preprocessor"],"models":bundle["models"],"quantum_model":bundle.get("quantum_model"),"metrics":bundle["metrics"],"source":bundle.get("source",""),"dataset_name":name,"image_feature_method":bundle.get("image_feature_method",""),"source_bytes":source}
+ return save_artifact(user,name,kind,payload,{"metrics":bundle["metrics"],"features":bundle.get("features",[]),"rows":bundle.get("n_rows")})
+
+def results(bundle,title):
+ st.subheader(title); st.warning("Research prototype only. Scores are not calibrated patient risks, diagnoses or treatment advice.")
+ frame=pd.DataFrame(bundle["metrics"]).T
+ st.dataframe(frame.style.format("{:.3f}",na_rep="—"),use_container_width=True)
+ long=frame.reset_index(names="Model").melt(id_vars="Model",value_vars=["Accuracy","Precision","Recall","F1"],var_name="Metric",value_name="Score")
+ st.plotly_chart(px.bar(long,x="Model",y="Score",color="Metric",barmode="group",range_y=[0,1],template="plotly_dark"),use_container_width=True)
+ model=st.selectbox("Confusion matrix model",list(bundle["probabilities"]),key="cm_"+title)
+ cm=confusion_matrix(bundle["y_test"],(bundle["probabilities"][model]>=.5).astype(int),labels=[0,1])
+ st.plotly_chart(px.imshow(cm,text_auto=True,template="plotly_dark",title=model+" confusion matrix"),use_container_width=True)
+ fig=go.Figure()
+ for name,p in bundle["probabilities"].items():
+  x,y,_=roc_curve(bundle["y_test"],p); fig.add_trace(go.Scatter(x=x,y=y,mode="lines",name=name))
+ fig.add_trace(go.Scatter(x=[0,1],y=[0,1],name="Chance",line={"dash":"dash"}))
+ fig.update_layout(template="plotly_dark",title="ROC curve",xaxis_title="False positive rate",yaxis_title="True positive rate")
+ st.plotly_chart(fig,use_container_width=True)
+ st.caption(f"{bundle['n_rows']} rows · {bundle['n_train']} train · {bundle['n_test']} test · features: {', '.join(bundle['selected_features'])}")
+ if bundle.get("quantum_error"): st.warning("VQC unavailable: "+bundle["quantum_error"])
+ elif bundle.get("quantum_model"): st.success(f"Four-qubit PennyLane VQC trained on CPU simulator in {bundle['quantum_seconds']:.1f}s. No quantum advantage claimed.")
+ st.download_button("Download metrics CSV",frame.to_csv().encode(),"model_metrics.csv","text/csv")
+
+def dashboard(user):
+ banner(); events=get_events(user); diseases=list_diseases(user); models=list_artifacts(user)
+ a,b,c,d=st.columns(4); a.metric("Diseases",len(diseases)); b.metric("Saved models",len(models)); c.metric("Analyses",sum(e["event_type"]=="prediction" for e in events)); d.metric("Feedback",sum(e["event_type"]=="feedback" for e in events))
+ st.subheader("Platform workflow")
+ cols=st.columns(5)
+ for col,ico,name,desc in zip(cols,["📥","🧹","⚛️","🩺","📊"],["Data collection","Preprocessing","Hybrid AI/Quantum","Disease detection","Analytics"],["Images · clinical · signals","Cleaning · augmentation · features","Classical + VQC fusion","Evidence & explainability","Metrics · feedback"]):
+  with col: st.markdown(f"### {ico}\n**{name}**\n\n{desc}")
+ if events: st.dataframe(pd.DataFrame(events).head(12),use_container_width=True)
+ st.caption("PennyLane training uses a classical state-vector simulator. IBM hardware execution is a separate optional circuit test. Clinical validity is not established.")
+
+def data_page():
+ st.title("📥 Data Collection — Multi-Modal")
+ st.write("Collect labelled medical/biological images, clinical data, vital signs and ECG/EEG/PPG measurements. Use licensed, de-identified data.")
+ t1,t2,t3=st.tabs(["Images","Clinical / biosignal CSV","Public datasets"])
+ with t1:
+  z=st.file_uploader("Two-class labelled image ZIP",type=["zip"])
+  if z: st.session_state.image_zip=z.getvalue(); st.success(f"Received {z.name} ({z.size/1024/1024:.1f} MB). Train it in Preprocessing & Training.")
+ with t2:
+  f=st.file_uploader("Clinical / ECG / EEG / PPG CSV",type=["csv"])
+  if f:
+   df=pd.read_csv(f); st.write(f"{len(df)} rows · {len(df.columns)} columns"); st.dataframe(df.head(10)); st.session_state.clinical_csv=f.getvalue()
+   st.caption("Signal CSVs are currently treated as numeric tabular/window features; a dedicated LSTM/Transformer trainer is not included.")
+ with t3:
+  choice=st.selectbox("Benchmark",["Wisconsin Diagnostic Breast Cancer","Heart Disease (UCI)","Diabetes Health Indicators (UCI)"])
+  if st.button("Load public benchmark"):
+   try:
+    nm={"Wisconsin Diagnostic Breast Cancer":"Breast Cancer (Wisconsin Diagnostic)","Heart Disease (UCI)":"Heart Disease (UCI)","Diabetes Health Indicators (UCI)":"Diabetes Health Indicators (UCI)"}[choice]
+    X,y,src=load_dataset(nm); st.session_state.public=(X,y,src,nm); st.success(f"Loaded {len(X)} rows · {src}")
+   except Exception as e: st.error(str(e))
+  if "public" in st.session_state: st.dataframe(st.session_state.public[0].head())
+
+def training_page(user):
+ st.title("🧹 Data Preprocessing & Hybrid Model Training")
+ t1,t2=st.tabs(["Clinical / tabular data","Medical / biological images"])
+ with t1:
+  f=st.file_uploader("Training CSV (numeric features and binary target)",type=["csv"],key="tabtrain")
+  if f:
+   df=pd.read_csv(f); st.write(f"{len(df)} rows · {len(df.columns)} columns"); st.dataframe(df.head(8))
+   target=st.selectbox("Target column",list(df.columns)); nums=[x for x in df if x!=target and pd.api.types.is_numeric_dtype(df[x])]
+   features=st.multiselect("Feature columns",nums,default=nums[:min(20,len(nums))])
+   testfile=st.file_uploader("Independent test CSV (optional)",type=["csv"],key="tabtest")
+   testdf=pd.read_csv(testfile) if testfile else None
+   name=st.text_input("Disease / research task name",key="tabname"); steps=st.slider("VQC optimizer iterations",2,8,4,key="tabsteps")
+   if st.button("Preprocess and train",type="primary",disabled=not features or not name.strip()):
     try:
-        uploaded_file.seek(0)
-        with Image.open(uploaded_file) as source:
-            if source.width * source.height > 30_000_000:
-                raise ValueError("Image dimensions are too large. Use an image under 30 megapixels.")
-            image = ImageOps.exif_transpose(source).convert("RGB")
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
-        raise ValueError("Upload a valid JPG, PNG, or WEBP image.") from exc
-    image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
-    return image.copy()
+     with st.spinner("Training classical and quantum models…"):
+      bundle=train_models(df[features],df[target],steps,testdf,target if testdf is not None else None); bundle["source"]="Uploaded clinical/tabular CSV"; bundle["dataset_name"]=name
+      mid=save_model(user,bundle,name,"tabular",f.getvalue()); st.session_state.last_bundle=bundle; st.session_state.last_kind="tabular"; st.session_state.last_name=name
+      record_event(user,"training",name,"trained")
+     st.success(f"Trained and saved model #{mid}.")
+    except Exception as e: st.error(str(e))
+  if st.session_state.get("last_kind")=="tabular": results(st.session_state.last_bundle,"Latest tabular training")
+ with t2:
+  z=st.file_uploader("ZIP with two labelled class folders",type=["zip"],key="imagetrain"); name=st.text_input("Disease / image task name",key="imgname")
+  steps=st.slider("Image VQC iterations",2,8,4,key="imgsteps")
+  if z and st.button("Extract features and train image models",type="primary",disabled=not name.strip()):
+   try:
+    with st.spinner("Extracting image features and training…"):
+     bundle=train_from_image_zip(z,steps); bundle["dataset_name"]=name; mid=save_model(user,bundle,name,"image",z.getvalue())
+     st.session_state.last_bundle=bundle; st.session_state.last_kind="image"; st.session_state.last_name=name; record_event(user,"training",name,"trained")
+    st.success(f"Image model saved as #{mid}.")
+   except Exception as e: st.error(str(e))
+  if st.session_state.get("last_kind")=="image": results(st.session_state.last_bundle,"Latest image training")
 
-def render_evidence(result: dict) -> None:
-    refs = result.get("retrieved_references", [])
-    if not refs:
-        st.info("No matching local references were retrieved.")
-        return
-    for ref in refs:
-        st.markdown(f"**{ref.get('id', 'Reference')} · {ref.get('title', 'Untitled')}**")
-        st.write(ref.get("content", ""))
-        if ref.get("source"):
-            st.caption(ref["source"])
-
-def render_result(result: dict, image: Image.Image, domain: str, include_review: bool = False) -> None:
-    findings = result.get("possible_findings", [])
-    st.markdown("### Analysis result")
-    c1,c2,c3 = st.columns(3)
-    c1.metric("Domain verification", "Matched" if result.get("image_relevant") else "Uncertain")
-    c2.metric("Image quality", str(result.get("image_quality","limited")).title())
-    c3.metric("Retrieved references", len(result.get("retrieved_references",[])))
-    st.info(result.get("verification_reason","No verification explanation was returned."))
-
-    a,b = st.columns([1,1])
-    with a:
-        st.markdown("#### Visible observations")
-        for item in result.get("visible_observations",[]) or ["No specific observations returned."]:
-            st.write("• "+str(item))
-        st.markdown("#### Best-supported finding")
-        if findings:
-            for finding in findings:
-                st.markdown(f"**{finding.get('name','Observation')}**")
-                st.write(finding.get("supporting_visual_evidence",""))
-                if finding.get("caution"):
-                    st.caption(finding["caution"])
-        else:
-            st.info("No supported possible finding. The system will not force a disease label.")
-    with b:
-        st.markdown("#### Preventive / next-step guidance")
-        for step in result.get("recommended_next_steps",[]) or ["Seek an appropriate professional review if the concern persists."]:
-            st.write("• "+str(step))
-        st.markdown("#### Disease information · educational context")
-        info = result.get("disease_information", {}) or {}
-        if info.get("description"):
-            st.write(info["description"])
-        if info.get("common_causes"):
-            st.write("**Possible causes:** " + "; ".join(info["common_causes"]))
-        if info.get("risk_factors"):
-            st.write("**Risk factors:** " + "; ".join(info["risk_factors"]))
-        if result.get("preventive_guidance"):
-            st.markdown("**Prevention guidance**")
-            for item in result["preventive_guidance"]:
-                st.write("• " + str(item))
-        st.markdown("#### Severity")
-        st.warning("Not clinically or agronomically graded. This version does not calculate a validated severity percentage.")
-        st.markdown("#### Verification & matching")
-        st.write("The AI returns one best-supported possible finding, or no disease name when evidence is insufficient. Image-domain relevance is checked by Gemini. The optional reference panel compares the uploaded image with a reference image supplied in this session using perceptual hashing. Its score is visual resemblance only—not disease probability, diagnostic confidence, or proof that the reference is verified. An automatically curated, independently verified disease-image library and semantic disease matcher are not yet configured.")
-
-    with st.expander("Disease-region segmentation"):
-        overlay, percentage, method = segment_region(image, domain)
-        if overlay is not None:
-            st.image(overlay, caption="Predicted region from the installed segmentation checkpoint.", use_container_width=True)
-            st.metric("Pixels in predicted mask", f"{percentage:.1f}%")
-        else:
-            st.info("No validated segmentation mask is available for this image.")
-        st.caption(method)
-    with st.expander("RAG evidence and source trail", expanded=True):
-        render_evidence(result)
-    with st.expander("Uncertainty and limitations"):
-        for item in result.get("limitations",[]) or ["A photo alone cannot establish a diagnosis."]:
-            st.write("• "+str(item))
-        st.caption("The language model is not a calibrated classifier. Findings are hypotheses for educational review only.")
-
-    st.caption(f"Model: {result.get('model',get_model_name())} · Retrieval: local lexical RAG")
-    st.warning("BioVision AI is an educational prototype, not a medical, veterinary, or agricultural diagnostic device. Do not use it for emergencies, medication decisions, or pesticide selection. Consult a qualified professional.")
-    pdf = build_pdf(image, domain, result)
-    st.download_button("⬇ Download PDF report", pdf, "BioVision_AI_2_Report.pdf", "application/pdf", key=f"pdf_{domain}_{len(json.dumps(result,default=str))}")
-
-    if include_review:
-        with st.expander("Add independent reviewer label"):
-            truth = st.text_input("Reviewer-confirmed label", key=f"truth_{domain}")
-            if st.button("Save reviewed label", key=f"review_{domain}"):
-                if truth.strip():
-                    prediction = findings[0].get("name","Uncertain") if findings else "No supported finding"
-                    add_review(domain, truth.strip(), prediction)
-                    st.success("Saved. Evaluation metrics will include this reviewed pair.")
-                else:
-                    st.error("Enter a reviewer-confirmed label.")
-
-def render_dashboard():
-    st.markdown("### Analytical dashboard")
-    rows = history_rows(500, OWNER_ID) if CAN_SAVE_HISTORY else []
-    reviews = load_reviews()
-    c1,c2,c3,c4 = st.columns(4)
-    c1.metric("Saved analyses",len(rows))
-    c2.metric("Reviewed labels",len(reviews))
-    c3.metric("Domains",len({r.get("domain") for r in rows}) if rows else 0)
-    c4.metric("AI model",get_model_name())
-    if rows:
-        df = pd.DataFrame(rows)
-        left,right=st.columns(2)
-        with left:
-            counts=df["domain"].value_counts().rename_axis("Domain").reset_index(name="Analyses")
-            fig=px.pie(counts,names="Domain",values="Analyses",hole=.55,title="Analysis distribution",template="plotly_dark")
-            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(fig,use_container_width=True)
-        with right:
-            df["created"]=pd.to_datetime(df["created"],errors="coerce")
-            trend=df.dropna(subset=["created"]).assign(Date=lambda x:x["created"].dt.date).groupby("Date").size().reset_index(name="Analyses")
-            fig=px.line(trend,x="Date",y="Analyses",markers=True,title="Analysis trend",template="plotly_dark")
-            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)")
-            st.plotly_chart(fig,use_container_width=True)
-        if "finding" in df.columns:
-            finding_counts = df["finding"].fillna("Unspecified").replace("", "Unspecified").value_counts().head(10).rename_axis("Recorded finding").reset_index(name="Saved analyses")
-            fig = px.bar(finding_counts, x="Saved analyses", y="Recorded finding", orientation="h", title="Most frequent recorded findings", template="plotly_dark")
-            fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", yaxis={"categoryorder":"total ascending"})
-            st.plotly_chart(fig, use_container_width=True)
-            st.caption("Counts reflect this application's saved analysis history only; they are not disease prevalence or population statistics.")
-    else:
-        st.info("No saved history is available for this account/session yet.")
-    metrics=calculate_metrics(reviews)
-    if metrics:
-        st.markdown("#### Human-reviewed evaluation")
-        cols=st.columns(4)
-        for col,key in zip(cols,["accuracy","precision_macro","recall_macro","f1_macro"]):
-            col.metric(key.replace("_"," ").title(),f"{metrics[key]*100:.1f}%")
-        st.caption(metrics.get("interpretation","Metrics are calculated only from reviewed labels."))
-    else:
-        st.info("Model metrics are hidden until at least two independent review records exist. No sample accuracy is fabricated.")
-
-st.sidebar.markdown("## 🧬 BioVision AI")
-st.sidebar.caption("MULTIMODAL ANALYSIS WORKSPACE")
-page=st.sidebar.radio("Navigation",["Overview","Image Analysis","AI Assistant","Analytics Dashboard","Evaluation Lab","Hybrid Quantum ML","Dataset & Validation","History & Reports","Privacy & Safety","About"])
-selected_domain = st.sidebar.selectbox(
-    "Choose analysis domain",
-    ["plant", "human", "animal"],
-    format_func=lambda x: {"plant": "🌿 Plant / Agriculture", "human": "🧑 Human / Health", "animal": "🐾 Animal / Veterinary"}[x],
-    key="domain_selector",
-)
-voice_on=st.sidebar.toggle("Voice assistant",value=True)
-get_assistant().enabled=voice_on
-st.sidebar.markdown("---")
-st.sidebar.caption("Gemini Vision · Local RAG · Python 3.12")
-st.markdown("""
-<div class="hero">
- <div class="kicker">✦ Multimodal intelligence · Humans · Animals · Plants</div>
- <h1>BioVision <span>AI 2.0</span></h1>
- <p>See beyond the image. Explore AI-assisted observations, trusted reference evidence and responsible preventive guidance in one intelligent workspace.</p>
- <div style="margin-top:1.15rem;color:#a9dff5;font-size:.88rem;letter-spacing:.4px">GEMINI VISION&nbsp; · &nbsp;RETRIEVAL-AUGMENTED GENERATION&nbsp; · &nbsp;RESPONSIBLE AI</div>
-</div>
-""",unsafe_allow_html=True)
-
-if page=="Overview":
-    st.markdown("### System workflow")
-    stages=[
-        ("01","User input","Domain, species / subject name and image; optional context only if needed"),
-        ("02","Preprocessing","Quality checks, orientation, resizing and metadata removal"),
-        ("03","Domain routing","Human · Veterinary · Agriculture"),
-        ("04","AI analysis","Gemini Vision observations and local RAG"),
-        ("05","Verification","Domain relevance, image quality and evidence trail"),
-        ("06","Guidance","Possible findings, uncertainty and safe next steps"),
-        ("07","Report","PDF output, review records and analytics"),
-    ]
-    cols=st.columns(4)
-    for i,(num,title,desc) in enumerate(stages):
-        with cols[i%4]:
-            st.markdown(f'<div class="panel"><div class="kicker">{num}</div><div class="panel-title">{title}</div><div class="small-muted">{desc}</div></div>',unsafe_allow_html=True)
-    st.markdown("### Explore BioVision")
-    st.markdown("""
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:.4rem 0 1.2rem">
-      <div class="domain-card" style="background-image:linear-gradient(0deg,rgba(3,13,25,.88),rgba(3,13,25,.05)),url('https://images.unsplash.com/photo-1501004318641-b39e6451bec6?auto=format&fit=crop&w=850&q=85')"><h3>🌿 Plant intelligence</h3><p>Crop, leaf and plant image review</p></div>
-      <div class="domain-card" style="background-image:linear-gradient(0deg,rgba(3,13,25,.88),rgba(3,13,25,.05)),url('https://images.unsplash.com/photo-1559757175-0eb30cd8c063?auto=format&fit=crop&w=850&q=85')"><h3>🧑 Human health</h3><p>Educational visual observations</p></div>
-      <div class="domain-card" style="background-image:linear-gradient(0deg,rgba(3,13,25,.88),rgba(3,13,25,.05)),url('https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=850&q=85')"><h3>🐾 Animal wellness</h3><p>Preliminary veterinary image review</p></div>
-    </div>
-    """, unsafe_allow_html=True)
-    st.markdown("### Quick start")
-    st.write("Choose a domain, enter the species or subject type, and upload a clear image. Symptoms and extra details are optional—add them only when they help distinguish similar conditions.")
-    st.markdown("### Voice-guided quick start")
-    guide = {
-        "plant": "You selected the plant and agriculture domain. Choose a clear image and enter the plant or crop name. That is enough to start. Add symptoms or soil details only if they are known and may help distinguish similar issues. Confirm permission, run image review, and read the possible findings and preventive next steps. Do not apply pesticides based only on this AI result; consult an agricultural expert.",
-        "human": "You selected the human health education domain. Upload an appropriate, non-identifying image only with permission and enter a general subject description, not a person's name. Extra symptoms are optional. This is educational information, not a medical diagnosis. Do not use it for emergencies, medication or treatment decisions. Contact a qualified clinician for medical concerns.",
-        "animal": "You selected the animal and veterinary domain. Upload a clear image and enter the animal species or breed. That is enough to start. Add symptoms, age group or affected area only if relevant and known. Confirm permission before sending the image to Gemini. This is not a veterinary diagnosis; contact a qualified veterinarian and do not give medicines based only on this result."
-    }[selected_domain]
-    render_voice_controls(guide, key="overview_guide")
-    a,b=st.columns(2)
-    with a:
-        st.markdown('<div class="panel"><div class="panel-title">Available now</div>Gemini Vision · local evidence retrieval (RAG) · follow-up LLM assistant · image upload and camera · PDF reports · voice helper · PostgreSQL history · evaluation and review tools</div>',unsafe_allow_html=True)
-    with b:
-        st.markdown('<div class="panel"><div class="panel-title">Validation still required</div>Verified disease-image corpus · trained segmentation weights · independent benchmark · expert-approved guidance · Google account credentials for private sign-in</div>',unsafe_allow_html=True)
-    kb_count = len(load_knowledge_base())
-    st.caption(f"RAG knowledge base: {kb_count} curated reference records · configured Gemini model: {get_model_name()}")
-    if get_api_key():
-        st.success("Gemini API key is present in the server environment. Run a connection check before image analysis.")
-        if st.button("Test Gemini API connection", key="test_gemini_connection"):
-            with st.spinner("Testing Gemini API without sending an image…"):
-                try:
-                    health = test_gemini_connection()
-                    st.success(f"{health['message']} Active model: {health['model']}")
-                except Exception as exc:
-                    st.error(f"Gemini connection test failed: {exc}")
-    else:
-        st.error("GEMINI_API_KEY is not configured. Add it to Render environment variables to enable image analysis and the AI assistant.")
-
-elif page=="Image Analysis":
-    st.markdown("### 01 · User input layer")
-    left,right=st.columns([1.05,.95],gap="large")
-    with left:
-        domain=st.session_state.get("domain_selector", "plant")
-        st.markdown("**Selected domain:** " + {"plant":"🌿 Plant / Agriculture","human":"🧑 Human / Medical education","animal":"🐾 Animal / Veterinary"}[domain])
-        subject_label = {"plant":"Plant / crop name","human":"Person / affected subject name (avoid personal identifiers)","animal":"Animal species / breed"}[domain]
-        subject_name=st.text_input(subject_label,placeholder={"plant":"e.g. Tomato, Rose, Mango","human":"e.g. Adult / child (do not enter a person's name)","animal":"e.g. Dog, Cat, Cow"}[domain])
-        st.caption("Required: choose a domain, enter the species / subject type, and upload a clear image. All other details are optional.")
-        symptoms = ""
-        affected_part = ""
-        extra = ""
-        with st.expander("Add optional details (only if known or relevant)"):
-            symptoms=st.text_area("Symptoms / visible changes (optional)",placeholder="Only add details that may help distinguish similar conditions…",height=85,max_chars=1000)
-            affected_part=st.text_input("Affected area / plant part (optional)",placeholder="e.g. leaf, stem, skin, paw")
-            extra=""
-            if domain == "plant":
-                soil=st.selectbox("Soil / growing medium (optional)",["Not provided","Sandy","Clay","Loamy","Silty","Peaty","Chalky","Potting mix","Hydroponic"])
-                if soil != "Not provided":
-                    extra += f"Soil type: {soil}. "
-            if domain == "animal":
-                age_group=st.selectbox("Animal age group (optional)",["Not provided","Young","Adult","Senior"])
-                if age_group != "Not provided":
-                    extra += f"Age group: {age_group}. "
-        upload=st.file_uploader(f"Upload image · JPG / PNG / WEBP · max {MAX_UPLOAD_MB} MB",type=["jpg","jpeg","png","webp"])
-        camera=st.camera_input("Or capture an image")
-        selected=upload or camera
-        image=None
-        if selected:
-            try:
-                image=prepare_image(selected)
-                st.image(image,caption="Prepared image · orientation corrected · metadata stripped",use_container_width=True)
-            except ValueError as exc:
-                st.error(str(exc))
-        with st.expander("Reference image similarity · optional"):
-            st.caption("Compare the uploaded photo with a reference image you supply. This uses perceptual hashing and reports visual resemblance only; it does not verify a disease or prove that a reference is medically trusted.")
-            reference_file = st.file_uploader("Upload a reference image", type=["jpg", "jpeg", "png", "webp"], key="reference_image")
-            reference_source = st.text_input("Reference source / URL (optional)", placeholder="Institution, publication, or source URL")
-            if image is not None and reference_file is not None:
-                try:
-                    reference_image = prepare_image(reference_file)
-                    comparison = compare_images(image, reference_image)
-                    st.image([image, reference_image], caption=["Uploaded image", "Reference image"], use_container_width=True)
-                    st.metric("Perceptual visual similarity", f"{comparison['similarity_percent']:.1f}%")
-                    st.caption(f"Method: {comparison['method']} · Hamming distance: {comparison['hamming_distance']}/64")
-                    st.info(comparison["interpretation"])
-                    if reference_source.strip():
-                        st.caption("Reference supplied by user: " + reference_source.strip())
-                except Exception as exc:
-                    st.error(f"Could not compare the two images: {exc}")
-
-        context_query=" ".join(x for x in [
-            f"Subject/species: {subject_name}" if subject_name.strip() else "",
-            f"Optional symptoms: {symptoms}" if symptoms.strip() else "",
-            f"Optional affected part: {affected_part}" if affected_part.strip() else "",
-            extra,
-        ] if x)
-        consent=st.checkbox("I have permission to upload this image and understand it will be sent to Google's Gemini API.")
-        save_requested=False
-        if CAN_SAVE_HISTORY:
-            save_requested=st.checkbox("Save this analysis to your session history (includes the image)",value=False)
-        else:
-            st.caption("History is scoped to your signed-in OIDC subject." if AUTH_IDENTITY["authenticated"] else "Demo mode: history is scoped to this browser session. Sign-in is not configured; do not treat this as a private account.")
-        api_ready=bool(get_api_key())
-        if not api_ready:
-            st.warning("Gemini API key is missing. Add GEMINI_API_KEY to enable analysis.")
-        run=st.button("🔍 Run image review + RAG",type="primary",disabled=(image is None or not subject_name.strip() or not consent or not api_ready),use_container_width=True)
-        if image is not None and not subject_name.strip():
-            st.info("Enter the species / subject type to continue.")
-    with right:
-        st.markdown("### 02 · Preprocessing and routing")
-        st.markdown('<div class="panel">✓ Image format and size validation<br>✓ EXIF orientation correction<br>✓ RGB normalization and resize<br>✓ Metadata-stripping re-encode<br>✓ Human / Animal / Plant domain routing</div>',unsafe_allow_html=True)
-        if run and image is not None:
-            with st.spinner("Checking image quality, reviewing visible features and retrieving references…"):
-                try:
-                    result=analyze_image(image,domain,context_query=context_query)
-                    st.session_state["last_result"]=result
-                    st.session_state["last_image"]=image.copy()
-                    st.session_state["last_domain"]=domain
-                    st.session_state["last_context"]=context_query
-                    if save_requested and CAN_SAVE_HISTORY:
-                        record_id=save_history(domain,result,image,OWNER_ID)
-                        st.success(f"Saved analysis #{record_id}")
-                except Exception as exc:
-                    st.error(f"Analysis failed: {exc}")
-                    result=None
-        else:
-            result=st.session_state.get("last_result")
-            if result and st.session_state.get("last_domain")!=domain:
-                result=None
-        if result:
-            active_image=st.session_state.get("last_image",image)
-            render_result(result,active_image,st.session_state.get("last_domain",domain),True)
-            quantum_bundle=st.session_state.get("biovision_quantum_image_bundle") or st.session_state.get("biovision_loaded_quantum_image_model")
-            with st.expander("Hybrid quantum analysis of this uploaded image"):
-                if quantum_bundle is None:
-                    st.info("First train an image model in Hybrid Quantum ML → Image → Quantum, or load one from Saved models. Then the same uploaded image can be evaluated here.")
-                else:
-                    try:
-                        quantum_result=predict_image(quantum_bundle,active_image)
-                        st.caption("Image-derived handcrafted RGB/texture features are passed through the trained classical, VQC and hybrid models. Scores are experimental and not calibrated disease probabilities.")
-                        st.write("Model's positive training class:",quantum_bundle["classes"][1])
-                        st.dataframe(pd.DataFrame([{"Model":k,"Score":v} for k,v in quantum_result["scores"].items()]),hide_index=True,use_container_width=True)
-                        st.json(quantum_result["features"])
-                    except Exception as exc:
-                        st.error("Hybrid image scoring failed: "+str(exc))
-
-elif page=="AI Assistant":
-    st.markdown("### RAG + LLM guided assistant")
-    domain=st.session_state.get("last_domain", st.session_state.get("domain_selector","plant"))
-    analysis=st.session_state.get("last_result")
-    st.caption(f"Current context domain: {domain.title()}")
-    st.markdown("### Voice guide")
-    guide_text = {
-        "plant": "For plant concerns, upload a clear photo, enter the plant species, describe the symptoms and affected plant part, and optionally provide soil type. Review the AI suggestions as preliminary information. Ask a local agricultural extension officer or plant pathologist before using any pesticide.",
-        "human": "For human health concerns, avoid uploading identifying information. Describe symptoms and the affected area. This tool provides educational information only and cannot diagnose. Contact a qualified clinician and seek emergency help for urgent symptoms.",
-        "animal": "For animal concerns, identify the species, describe symptoms and upload a clear photo of the affected area. The result is preliminary information only. Contact a qualified veterinarian and do not administer medication based on AI output."
-    }[domain]
-    render_voice_controls(guide_text, key="assistant_guide")
-    if "chat" not in st.session_state:
-        st.session_state.chat=[]
-    for message in st.session_state.chat:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-    question=st.chat_input("Ask about the observations, references or safe next steps…")
-    if question:
-        st.session_state.chat.append({"role":"user","content":question})
-        with st.chat_message("user"):
-            st.markdown(question)
-        with st.chat_message("assistant"):
-            with st.spinner("Retrieving references and preparing an answer…"):
-                try:
-                    answer=ask_assistant(question,domain,analysis)
-                except Exception as exc:
-                    answer=f"Assistant unavailable: {exc}"
-                st.markdown(answer)
-        st.session_state.chat.append({"role":"assistant","content":answer})
-        if voice_on:
-            get_assistant().speak(answer[:900])
-        render_voice_controls(answer[:1800], key="assistant_answer")
-
-elif page=="Analytics Dashboard":
-    render_dashboard()
-
-elif page=="Evaluation Lab":
-    st.markdown("### Model evaluation · reviewer-verified records")
-    reviews=load_reviews()
-    st.write(f"Reviewed image-label pairs: **{len(reviews)}**")
-    metrics=calculate_metrics(reviews)
-    if metrics:
-        cols=st.columns(4)
-        for col,key in zip(cols,["accuracy","precision_macro","recall_macro","f1_macro"]):
-            col.metric(key.replace("_"," ").title(),f"{metrics[key]*100:.1f}%")
-        st.caption(metrics["interpretation"])
-        with st.expander("Confusion matrix and per-class metrics"):
-            st.write("Labels:",metrics["labels"])
-            st.dataframe(pd.DataFrame(metrics["confusion_matrix"],index=metrics["labels"],columns=metrics["labels"]))
-            st.json(metrics.get("per_class",{}))
-    else:
-        st.info("At least two independently reviewed labels are required. Metrics are not invented.")
-    st.download_button("Download reviewed labels CSV",export_reviews(),"biovision_reviewed_labels.csv","text/csv")
-
-elif page=="Dataset & Validation":
-    st.markdown("### Dataset provenance register")
-    catalog_path = ROOT / "data" / "reference_catalog.json"
+def detection_page(user):
+ st.title("🩺 Disease Detection & Explainability"); models=list_artifacts(user)
+ if not models: st.info("Train a model first."); return
+ chosen=st.selectbox("Trained model",models,format_func=lambda x:f"#{x['id']} · {x['name']} · {x['kind']}")
+ bundle=load_artifact(user,int(chosen["id"])); st.caption("Model classes: "+", ".join(bundle["classes"]))
+ if chosen["kind"]=="image":
+  f=st.file_uploader("Upload image",type=["jpg","jpeg","png","webp"])
+  if f:
+   im=Image.open(f).convert("RGB"); st.image(im,width=350)
+   if st.button("Analyse image",type="primary"):
     try:
-        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-    except Exception:
-        catalog = {"sources": []}
-    catalog_rows = []
-    for source in catalog.get("sources", []):
-        catalog_rows.append({
-            "Domain": source.get("domain"),
-            "Dataset": source.get("title"),
-            "Labels": source.get("label_type"),
-            "Images": str(source.get("image_count") or "Not specified"),
-            "Licence": source.get("license"),
-            "Status": source.get("status"),
-            "Source": source.get("url"),
-        })
-    if catalog_rows:
-        st.dataframe(pd.DataFrame(catalog_rows), use_container_width=True, hide_index=True)
-    st.warning("A listed source is not automatically imported, licensed for redistribution, expert-approved, or suitable for every disease task. Read docs/DATA_GOVERNANCE.md before use.")
-    st.markdown("### Independent benchmark")
-    benchmark_path = ROOT / "benchmark_metrics.json"
-    if benchmark_path.is_file():
-        try:
-            metrics = json.loads(benchmark_path.read_text(encoding="utf-8"))
-            st.write(f"Status: {metrics.get('status')} · held-out test rows: {metrics.get('n_test')}")
-            cols = st.columns(4)
-            for col, key in zip(cols, ["accuracy", "precision_macro", "recall_macro", "f1_macro"]):
-                col.metric(key.replace("_", " ").title(), f"{metrics[key]*100:.2f}%")
-            st.caption(metrics.get("warning", "See docs/BENCHMARK_PROTOCOL.md for the evaluation protocol."))
-        except Exception as exc:
-            st.error("Benchmark file could not be read: " + str(exc))
-    else:
-        st.info("No independently labelled, adjudicated held-out benchmark is installed. Accuracy, precision, recall and F1 are therefore not reported.")
-    st.markdown("### Segmentation readiness")
-    checkpoint = os.getenv("BIOVISION_SEGMENTATION_MODEL", str(ROOT / "models" / "lesion_segmenter.pt"))
-    st.write("Segmentation checkpoint:", "Installed" if Path(checkpoint).is_file() else "Not installed")
-    st.caption("A checkpoint must be trained and independently evaluated against domain-specific pixel masks. See docs/SEGMENTATION.md.")
+     pred=predict_image(bundle,im); st.dataframe(pd.DataFrame([{"Model":k,"Positive class score":v} for k,v in pred["scores"].items()]),hide_index=True)
+     score=pred["scores"].get("Hybrid RF + VQC",pred["scores"].get("Random Forest",0)); st.metric("Experimental score",f"{score:.1%}"); st.json(pred["features"])
+     record_event(user,"prediction",bundle["name"],bundle["classes"][1] if score>=.5 else bundle["classes"][0],score)
+     st.warning("Not a diagnosis or calibrated probability. Seek qualified expert interpretation.")
+    except Exception as e: st.error(str(e))
+ else:
+  with st.form("predict"):
+   vals={f:st.number_input(f,value=0.0,key="x"+str(chosen["id"])+f) for f in bundle["features"]}; submit=st.form_submit_button("Run hybrid analysis")
+  if submit:
+   x=bundle["preprocessor"].transform(pd.DataFrame([vals])).astype(float)
+   scores={k:float(m.predict_proba(x)[0,1]) for k,m in bundle["models"].items()}
+   if bundle.get("quantum_model") is not None:
+    qx=np.pad(x,((0,0),(0,max(0,4-x.shape[1]))))[:,:4]; q=float(bundle["quantum_model"].predict_proba(qx)[0]); scores["Quantum VQC"]=q; scores["Hybrid RF + VQC"]=.5*(scores.get("Random Forest",q)+q)
+   score=scores.get("Hybrid RF + VQC",scores.get("Random Forest",0)); st.dataframe(pd.DataFrame([{"Model":k,"Score":v} for k,v in scores.items()]),hide_index=True); st.metric("Experimental score",f"{score:.1%}")
+   record_event(user,"prediction",bundle["name"],bundle["classes"][1] if score>=.5 else bundle["classes"][0],score); st.warning("Research score only, not a diagnosis or calibrated risk.")
+ with st.expander("Symptom context — supporting information only"):
+  text=st.text_area("Symptoms / signs")
+  if text:
+   terms=set(text.lower().split())
+   for d in list_diseases(user):
+    words=set((d["name"]+" "+d["symptoms"]+" "+d["description"]).lower().split()); overlap=len(terms&words)/max(1,len(terms))
+    if overlap: st.write(f"{d['name']} · keyword overlap {overlap:.0%}")
+   st.caption("Keyword overlap is not a diagnostic probability.")
 
-elif page=="History & Reports":
-    st.markdown("### Analysis history")
-    if not CAN_SAVE_HISTORY:
-        st.info("History is scoped to this active browser session, not an authenticated account. Use a private device and avoid identifying or highly sensitive images.")
-    else:
-        rows=history_rows(owner_id=OWNER_ID)
-        if rows:
-            st.dataframe([{"ID":r["id"],"Date":r["created"],"Domain":r["domain"],"Finding":r["finding"],"References":r["refs"]} for r in rows],use_container_width=True,hide_index=True)
-            st.download_button("Export history CSV",export_history_csv(OWNER_ID),"biovision_history.csv","text/csv")
-            selected_id=st.selectbox("Open saved report",[r["id"] for r in rows])
-            record=get_history_record(selected_id,OWNER_ID)
-            if record:
-                try:
-                    stored_result=record.get("result_json") or "{}"
-                    result=stored_result if isinstance(stored_result,dict) else json.loads(stored_result)
-                    saved=Image.open(io.BytesIO(record["image"])).convert("RGB")
-                    if result:
-                        st.image(saved,use_container_width=True)
-                        render_result(result,saved,record["domain"])
-                    else:
-                        st.warning("Legacy record does not contain the complete result.")
-                except Exception as exc:
-                    st.error(f"Could not restore report: {exc}")
-            confirm=st.checkbox("I understand this permanently deletes all local history.")
-            if st.button("Delete all history",disabled=not confirm):
-                st.success(f"Deleted {clear_history(OWNER_ID)} records.")
-                st.rerun()
-        else:
-            st.info("No saved analyses yet.")
+def add_disease_page(user):
+ st.title("➕ Add New Disease — Continuous Learning")
+ with st.form("newdisease"):
+  name=st.text_input("Disease name"); category=st.selectbox("Category",["Human","Animal","Plant","Other"]); desc=st.text_area("Description"); symptoms=st.text_area("Symptoms / signs"); knowledge=st.text_area("Prevention and expert reference notes")
+  ok=st.form_submit_button("Add disease",type="primary")
+ if ok:
+  try: add_disease(user,name,category,desc,symptoms,knowledge); st.success("Disease added to your private catalogue.")
+  except Exception as e: st.error(str(e))
+ ds=list_diseases(user)
+ if ds: st.dataframe(pd.DataFrame(ds)[["name","category","description","symptoms"]],hide_index=True)
+ st.caption("To train a detector for a new disease, upload its labelled two-class dataset in Preprocessing & Training. Adding a name does not automatically create a trained classifier.")
 
-elif page=="Privacy & Safety":
-    st.markdown("### Privacy, consent and responsible use")
-    st.markdown("""
-    - Images are sent to Google's Gemini API only after the user chooses to run analysis and confirms permission.
-    - Avoid names, addresses, faces, patient identifiers and other unnecessary personal details.
-    - EXIF metadata is stripped from the image sent for analysis.
-    - When OIDC is configured and enabled, saved records are scoped to the authenticated provider subject. Without sign-in, demo history is scoped only to the active browser session.
-    - Do not use this application for emergency decisions, diagnosis, prescriptions or pesticide selection.
-    - Human and animal concerns must be reviewed by qualified professionals.
-    """)
-    st.warning("A photo cannot reliably confirm or rule out a human or animal condition. Plant issues also require species, environment and local expert context.")
-    st.markdown("[Google Gemini API terms and privacy](https://ai.google.dev/gemini-api/terms)")
+def analytics_page(user):
+ st.title("📊 Analytics Dashboard"); ev=get_events(user,5000)
+ if not ev: st.info("Analytics appear after training and predictions."); return
+ df=pd.DataFrame(ev); preds=df[df.event_type=="prediction"]
+ a,b,c=st.columns(3); a.metric("Total events",len(df)); b.metric("Predictions",len(preds)); c.metric("Diseases",len(list_diseases(user)))
+ if len(preds):
+  st.plotly_chart(px.pie(preds,names="result",hole=.4,template="plotly_dark",title="Predicted class distribution"),use_container_width=True)
+  if preds.score.notna().any(): st.plotly_chart(px.histogram(preds,x="score",color="result",template="plotly_dark",title="Model score distribution"),use_container_width=True)
+ st.dataframe(df.head(100),use_container_width=True,hide_index=True)
 
-elif page=="Hybrid Quantum ML":
-    render_quantum_platform(st, OWNER_ID, AUTH_IDENTITY["authenticated"])
+def feedback_page(user):
+ st.title("🔄 Feedback Loop")
+ with st.form("feedback"):
+  disease=st.text_input("Disease / model"); old=st.text_input("System output"); corrected=st.text_input("Expert-corrected output"); note=st.text_area("Evidence / comments"); ok=st.form_submit_button("Save feedback")
+ if ok: record_event(user,"feedback",disease,f"{old} → {corrected}. {note}"); st.success("Feedback saved. It does not retrain automatically.")
+ rows=[x for x in get_events(user) if x["event_type"]=="feedback"]
+ if rows: st.dataframe(pd.DataFrame(rows),hide_index=True)
 
-elif page=="About":
-    st.markdown("### Architecture and implementation status")
-    st.write("BioVision AI 2.0 combines Gemini Vision, local RAG, multimodal image review and a Hybrid Quantum ML research workspace. The quantum module accepts public or custom tabular datasets and labelled image ZIPs, runs classical and PennyLane VQC comparisons, supports independent benchmark manifests, offers optional IBM Quantum hardware circuit execution, and stores model artifacts in PostgreSQL for authenticated accounts. It does not import BioVision 1's TensorFlow models or training datasets.")
-    st.markdown("""
-    | Diagram layer | Current implementation |
-    |---|---|
-    | User input | Required domain, species / subject type and image; optional symptoms and relevant context |
-    | Preprocessing | Validation, EXIF correction, resize, RGB conversion, metadata stripping |
-    | Domain routing | Human / animal / plant selection |
-    | AI analysis | Gemini multimodal image review |
-    | Verification | Domain relevance, image quality, local evidence trail, optional pHash visual comparison against a user-supplied reference image |
-    | Known / unknown handling | Possible findings or explicit uncertainty; RAG context either way |
-    | Severity | Not validated; no numeric severity score |
-    | Knowledge layer | Local JSON references with source URLs; lexical ranking |
-    | Dashboard | Saved-history distribution/trend and reviewed-label metrics |
-    | Reporting | PDF and CSV export |
-    | Hybrid ML | Logistic Regression, Random Forest, SVM, four-qubit PennyLane VQC and RF+VQC score fusion |
-    | Quantum evaluation | Held-out accuracy, precision, recall, F1, ROC-AUC, confusion matrix and ROC curve |
-    | Dataset extension | Public WDBC / UCI datasets, binary CSV datasets and labelled two-class image ZIPs |
-    | Image-to-quantum | Four handcrafted RGB/texture features feed the classical, VQC and hybrid models |
-    | Independent validation | Adjudicated held-out manifest with group leakage checks and subgroup metrics |
-    | Real hardware | Optional IBM Quantum 4-qubit circuit execution with job ID and counts |
-    | Persistent models | PostgreSQL artifact registry, owner-scoped to authenticated OIDC subject |
-    """)
-    st.info("Research limitations: PennyLane model training runs on a classical simulator; IBM hardware execution is a separate circuit smoke test. Image features are handcrafted, not clinically validated embeddings. Independent benchmark metrics do not establish clinical validity or early-detection benefit. Persistent model access requires OIDC sign-in and PostgreSQL. All outputs require qualified expert review.")
-    st.code(f"Python runtime: 3.12\nGemini model: {get_model_name()}\nAPI key configured: {'Yes' if get_api_key() else 'No'}\nHistory enabled: {'Yes' if CAN_SAVE_HISTORY else 'No'}")
+def hardware_page():
+ st.title("⚛️ Real Quantum Hardware")
+ st.write("Runs a four-qubit encoded circuit on IBM Quantum hardware; this is not hardware training of the disease model.")
+ token=st.text_input("IBM Quantum API token (not stored)",type="password"); backend=st.text_input("Backend (optional)")
+ features=[st.slider(f"Feature {i+1}",-3.14,3.14,float(v),key="q"+str(i)) for i,v in enumerate([.2,.4,.6,.8])]
+ shots=st.slider("Shots",128,4096,1024,step=128)
+ if st.button("Submit to IBM Quantum",type="primary"):
+  try:
+   with st.spinner("Waiting for hardware job…"): r=run_ibm_hardware_circuit(token,features,backend,shots)
+   st.success(f"Job {r['job_id']} completed on {r['backend']}"); st.json(r["counts"])
+  except Exception as e: st.error(str(e))
+
+def validation_page():
+ st.title("Independent Clinical / Domain Validation"); st.warning("Software cannot declare clinical validity.")
+ st.write("Manifest columns: image_id, group_id, domain, split, true_label, predicted_label, reviewer_id, adjudicated, source_id.")
+ template=pd.DataFrame(columns=["image_id","group_id","domain","split","true_label","predicted_label","reviewer_id","adjudicated","source_id"])
+ st.download_button("Download manifest template",template.to_csv(index=False).encode(),"validation_template.csv","text/csv")
+ f=st.file_uploader("Adjudicated manifest CSV",type=["csv"])
+ if f and st.button("Evaluate held-out cohort"):
+  try: st.session_state.report=evaluate_manifest(f)[0]
+  except Exception as e: st.error(str(e))
+ if "report" in st.session_state:
+  r=st.session_state.report; cols=st.columns(4)
+  for col,key in zip(cols,["accuracy","macro_precision","macro_recall","macro_f1"]): col.metric(key,f"{r[key]*100:.1f}%")
+  st.dataframe(pd.DataFrame(r["confusion_matrix"],index=r["labels"],columns=r["labels"])); st.error("Clinical validity NOT ESTABLISHED. "+r["protocol_warning"])
+
+def main():
+ init_store()
+ if "user" not in st.session_state: auth_page(); return
+ user=st.session_state.user["username"]
+ with st.sidebar:
+  st.markdown("## ⚛️ Hybrid Quantum Platform"); st.caption("Account: "+user)
+  page=st.radio("Navigation",["Dashboard","Data Collection","Preprocessing & Training","Disease Detection","Add New Disease","Analytics Dashboard","Feedback Loop","Quantum Hardware","Clinical Validation","Saved Models","Architecture"])
+  if st.button("Sign out"): del st.session_state.user; st.rerun()
+ if page=="Dashboard": dashboard(user)
+ elif page=="Data Collection": data_page()
+ elif page=="Preprocessing & Training": training_page(user)
+ elif page=="Disease Detection": detection_page(user)
+ elif page=="Add New Disease": add_disease_page(user)
+ elif page=="Analytics Dashboard": analytics_page(user)
+ elif page=="Feedback Loop": feedback_page(user)
+ elif page=="Quantum Hardware": hardware_page()
+ elif page=="Clinical Validation": validation_page()
+ elif page=="Saved Models":
+  st.title("Saved Models"); rows=list_artifacts(user)
+  if rows:
+   st.dataframe(pd.DataFrame([{"ID":x["id"],"Name":x["name"],"Type":x["kind"],"Created":x["created_at"]} for x in rows]),hide_index=True)
+   selected=st.selectbox("Model ID",[x["id"] for x in rows])
+   if st.button("Delete selected model"): delete_artifact(user,int(selected)); st.rerun()
+  else: st.info("No saved models.")
+ else:
+  banner(); st.title("Architecture & About")
+  st.markdown("""
+**Implemented pipeline**
+- Multi-modal data collection: image ZIPs, clinical CSVs, public tabular benchmarks.
+- Preprocessing: missing-value imputation, scaling, feature selection and safe image extraction.
+- Classical models: Logistic Regression, Random Forest and SVM.
+- Quantum ML: four-qubit PennyLane VQC, angle embedding and trainable entangling layers.
+- Hybrid fusion: 50/50 Random Forest and VQC score comparison.
+- Explainability: selected features, confusion matrix, ROC curves and per-class metrics.
+- Continuous learning: private disease catalogue, feedback and explicit retraining.
+- Analytics: prediction distribution, score distribution and account history.
+- Security: account registration, salted scrypt password hashes, private account-scoped records and PostgreSQL/SQLite.
+
+**Architecture elements not yet implemented:** production CNN/ResNet training, LSTM/Transformer sequence models, automated segmentation/heatmaps and prospective clinical validation. Image learning currently uses transparent handcrafted colour/texture features; biosignal CSVs are treated as numeric tabular features. PennyLane VQC runs on a classical simulator. IBM Quantum is an optional real-circuit execution test. No quantum advantage or clinical diagnosis is claimed.
+  """)
+if __name__=="__main__": main()
