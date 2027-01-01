@@ -1,0 +1,4 @@
+# Optional deep-learning branch dependencies (install in the same environment)
+# CPU PyTorch wheels; use the official PyTorch selector for CUDA-enabled systems.
+torch>=2.2,<3.0
+torchvision>=0.17,<1.0
