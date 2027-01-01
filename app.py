@@ -154,7 +154,7 @@ def detection_page(user):
    im=Image.open(f).convert("RGB"); st.image(im,width=350)
    if st.button("Run ResNet18 + Grad-CAM",type="primary"):
     try:
-     scores=predict_resnet18(bundle,im); pred=max(scores,key=scores.get); st.metric("Predicted research class",pred); st.dataframe(pd.DataFrame([{"Class":k,"Score":v} for k,v in scores.items()]),hide_index=True)
+     scores=predict_resnet18(bundle,im); pred=max({k:scores[k] for k in bundle["classes"]},key=lambda k:scores[k]); st.metric("Predicted research class",pred); st.dataframe(pd.DataFrame([{"Class":k,"Score":v} for k,v in scores.items()]),hide_index=True)
      cam,_=gradcam_resnet18(bundle,im); heat=Image.fromarray(np.uint8(np.clip(cam,0,1)*255)).resize(im.size); overlay=Image.blend(im.convert("RGBA"),Image.merge("RGBA",(heat,Image.new("L",heat.size,0),Image.new("L",heat.size,0),Image.new("L",heat.size,110))),.35)
      st.image(overlay.convert("RGB"),caption="Grad-CAM attention overlay — not an infected-region segmentation mask.")
      record_event(user,"prediction",bundle["name"],pred,float(scores[pred]))
