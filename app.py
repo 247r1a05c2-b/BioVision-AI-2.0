@@ -288,7 +288,8 @@ def knowledge_rag_page(user):
    with st.expander(f"{item['disease']} · relevance {item['score']:.2f}",expanded=True):
     st.write(item["retrieved_context"]); st.caption(item["source"])
   st.warning("This is retrieval of user-entered notes, not an LLM diagnosis or a validated treatment recommendation. Verify all guidance with qualified professionals.")
-\ndef validation_page():
+
+def validation_page():
  st.title("Independent Clinical / Domain Validation"); st.warning("Software cannot declare clinical validity.")
  st.write("Manifest columns: image_id, group_id, domain, split, true_label, predicted_label, reviewer_id, adjudicated, source_id.")
  template=pd.DataFrame(columns=["image_id","group_id","domain","split","true_label","predicted_label","reviewer_id","adjudicated","source_id"])
