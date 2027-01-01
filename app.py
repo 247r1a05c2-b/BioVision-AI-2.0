@@ -249,7 +249,7 @@ def deep_learning_page(user):
     model["source_bytes"]=z.getvalue(); mid=save_artifact(user,z.name,"resnet18",model,{"history":model["history"],"counts":model["counts"],"architecture":model["architecture"]})
     record_event(user,"training",z.name,"ResNet18 trained")
     st.success(f"ResNet18 model saved as #{mid}."); st.line_chart(pd.DataFrame(model["history"]).set_index("epoch"))
-    st.json({"classes":model["classes"],"counts":model["counts"],"device":model["device_used"],"architecture":model["architecture"]})
+    st.json({"classes":model["classes"],"counts":model["counts"],"device":model["device_used"],"architecture":model["architecture"]})\n    if model.get("hybrid_bundle"): st.dataframe(pd.DataFrame(model["hybrid_bundle"]["metrics"]).T); st.caption("CNN embeddings evaluated with classical and VQC models.")\n    elif model.get("hybrid_error"): st.info("CNN-to-quantum fusion not trained: "+model["hybrid_error"])
    except Exception as e: st.error(str(e))
  with t2:
   f=st.file_uploader("Long-form labelled signal CSV",type=["csv"],key="lstm_csv")
@@ -268,7 +268,7 @@ def deep_learning_page(user):
      model["source_bytes"]=f.getvalue(); mid=save_artifact(user,f.name,"lstm",model,{"history":model["history"],"n_sequences":model["n_sequences"],"architecture":model["architecture"]})
      record_event(user,"training",f.name,"LSTM trained")
      st.success(f"LSTM model saved as #{mid}."); st.line_chart(pd.DataFrame(model["history"]).set_index("epoch"))
-     st.json({"classes":model["classes"],"sequences":model["n_sequences"],"architecture":model["architecture"]})
+     st.json({"classes":model["classes"],"sequences":model["n_sequences"],"architecture":model["architecture"]})\n     if model.get("hybrid_bundle"): st.dataframe(pd.DataFrame(model["hybrid_bundle"]["metrics"]).T); st.caption("LSTM embeddings evaluated with classical and VQC models.")\n     elif model.get("hybrid_error"): st.info("LSTM-to-quantum fusion not trained: "+model["hybrid_error"])
     except Exception as e: st.error(str(e))
  st.caption("For defensible results, group all windows from the same patient/recording into a single split. This implementation splits by recording ID; use de-identified, licensed data.")
 
