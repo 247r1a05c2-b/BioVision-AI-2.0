@@ -41,7 +41,7 @@ def _image_members(raw, limit=1200):
     labels=sorted({y for _,y in items})
     if len(labels)!=2: raise ValueError(f"ResNet baseline requires exactly two class folders; found {labels}.")
     counts={c:sum(y==c for _,y in items) for c in labels}
-    if min(counts.values())<10: raise ValueError("At least 10 readable images per class are required for the ResNet baseline.")
+    if min(counts.values())<15: raise ValueError("At least 15 readable images per class are required for the ResNet + hybrid embedding baseline.")
     return items,labels,counts
 
 def train_resnet18_zip(uploaded_zip, epochs=4, batch_size=16, image_size=160):
@@ -136,7 +136,7 @@ def train_lstm_csv(frame,target,group_column,time_column,feature_columns,epochs=
         elif len(arr)<sequence_length:
             pad=np.repeat(arr[-1:, :],sequence_length-len(arr),axis=0); arr=np.concatenate([arr,pad])
         groups.append((arr,labels.index(g[target].iloc[0])))
-    if len(groups)<20: raise ValueError("Need at least 20 independent labelled sequences after grouping.")
+    if len(groups)<30: raise ValueError("Need at least 30 independent labelled sequences after grouping (15 per class recommended minimum).")
     rng=np.random.default_rng(42); order=rng.permutation(len(groups)); cut=max(1,int(len(order)*.8)); tr,va=order[:cut],order[cut:]
     X=np.stack([x for x,_ in groups]); y=np.array([y for _,y in groups],dtype=np.int64)
     mean=X[tr].mean(axis=(0,1),keepdims=True); std=X[tr].std(axis=(0,1),keepdims=True)+1e-6; X=np.clip((X-mean)/std,-8,8)
