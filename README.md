@@ -11,7 +11,7 @@ A standalone research prototype for MedTech, BioTech and HealthTech. This reposi
 5. **Deep image learning (optional)** — ResNet18 trained from scratch on labelled image folders, Grad-CAM attention visualization, and a second-stage classical/VQC model trained on learned CNN embeddings.
 6. **Deep signal learning (optional)** — bidirectional LSTM trained on grouped ECG/EEG/PPG-like sequence CSVs, with classical/VQC classification on learned sequence embeddings.
 7. **Hybrid fusion** — classical and quantum models are evaluated side-by-side; the learned ResNet/LSTM representations can also feed the VQC branch. Fusion scores are experimental and uncalibrated.
-8. **Disease knowledge retrieval** — account-scoped TF-IDF retrieval over disease descriptions, symptoms and user-entered reference notes. This prepares retrieved context; it is not an LLM or autonomous medical advice.
+8. **Disease knowledge retrieval** — account-scoped TF-IDF retrieval over disease descriptions, symptoms and user-entered reference notes, with optional Gemini grounded-answer generation when GEMINI_API_KEY is configured. Without the key, retrieval still works. The LLM is instructed not to diagnose or prescribe.
 9. **Continuous learning** — private disease catalogue, labelled custom dataset training, explicit retraining, saved models and feedback records.
 10. **Analytics and validation** — class distribution, score plots, confusion matrix, ROC curves, group leakage checks and an independently adjudicated validation-manifest evaluator.
 11. **Persistence/security** — salted scrypt account passwords, account-scoped disease/history/model records, SQLite locally and PostgreSQL when `DATABASE_URL` is configured.
@@ -25,7 +25,7 @@ A standalone research prototype for MedTech, BioTech and HealthTech. This reposi
     pip install -r requirements.txt
     streamlit run app.py
 
-Open the local URL (normally http://localhost:8501) and create an account.
+Open the local URL (normally http://localhost:8501) and create an account. Copy .env.example to .env and set GEMINI_API_KEY only if you want the optional grounded language-model response.
 
 ### Enable ResNet18 and LSTM
 
