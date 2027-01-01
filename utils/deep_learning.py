@@ -1,0 +1,129 @@
+from __future__ import annotations
+"""Optional deep-learning branches: ResNet18 for labelled images and LSTM for grouped signals.
+
+Install requirements-deep-learning.txt to enable these functions. Training is local/CPU-safe
+with conservative defaults. These are research baselines, not validated medical models.
+"""
+import io, zipfile
+from pathlib import PurePosixPath
+import numpy as np
+import pandas as pd
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+def _torch():
+    try:
+        import torch
+        from torch import nn
+        from torch.utils.data import Dataset, DataLoader, random_split
+        from torchvision import models, transforms
+        return torch, nn, Dataset, DataLoader, random_split, models, transforms
+    except ImportError as exc:
+        raise RuntimeError("Deep learning dependencies are optional. Install with: pip install -r requirements-deep-learning.txt") from exc
+
+def _image_members(raw, limit=1200):
+    try: z=zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile as exc: raise ValueError("Upload a valid image ZIP.") from exc
+    items=[]
+    with z:
+        for m in z.infolist():
+            p=PurePosixPath(m.filename)
+            if m.is_dir() or p.suffix.lower() not in {".jpg",".jpeg",".png",".webp"}: continue
+            parts=[x for x in p.parts if x not in ("",".")]
+            if len(parts)<2 or p.is_absolute() or ".." in p.parts: continue
+            if m.file_size>15*1024*1024: continue
+            try:
+                with z.open(m) as fh, Image.open(fh) as im:
+                    im=ImageOps.exif_transpose(im).convert("RGB")
+                    if im.width*im.height>25_000_000: continue
+                    items.append((im.copy(),parts[-2]))
+            except (UnidentifiedImageError,OSError,Image.DecompressionBombError): continue
+            if len(items)>limit: raise ValueError(f"Maximum {limit} images per training run.")
+    labels=sorted({y for _,y in items})
+    if len(labels)!=2: raise ValueError(f"ResNet baseline requires exactly two class folders; found {labels}.")
+    counts={c:sum(y==c for _,y in items) for c in labels}
+    if min(counts.values())<10: raise ValueError("At least 10 readable images per class are required for the ResNet baseline.")
+    return items,labels,counts
+
+def train_resnet18_zip(uploaded_zip, epochs=4, batch_size=16, image_size=160):
+    torch,nn,Dataset,DataLoader,_,models,transforms=_torch()
+    raw=uploaded_zip.getvalue() if hasattr(uploaded_zip,"getvalue") else uploaded_zip.read()
+    if len(raw)>250*1024*1024: raise ValueError("Image ZIP exceeds 250 MB.")
+    items,classes,counts=_image_members(raw)
+    class ImageDS(Dataset):
+        def __init__(self,rows,train):
+            self.rows=rows
+            self.tf=transforms.Compose(([transforms.RandomHorizontalFlip(),transforms.RandomRotation(8)] if train else [])+[transforms.Resize((image_size,image_size)),transforms.ToTensor(),transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
+        def __len__(self): return len(self.rows)
+        def __getitem__(self,i):
+            im,label=self.rows[i]
+            return self.tf(im),classes.index(label)
+    rng=np.random.default_rng(42); indices=[]
+    for c in classes:
+        ids=np.array([i for i,(_,y) in enumerate(items) if y==c]); rng.shuffle(ids)
+        cut=max(1,int(len(ids)*.2)); indices.extend((ids[cut:].tolist(),ids[:cut].tolist()))
+    train_ids=indices[0]+indices[2]; val_ids=indices[1]+indices[3]
+    train_rows=[items[i] for i in train_ids]; val_rows=[items[i] for i in val_ids]
+    train_dl=DataLoader(ImageDS(train_rows,True),batch_size=batch_size,shuffle=True,num_workers=0)
+    val_dl=DataLoader(ImageDS(val_rows,False),batch_size=batch_size,shuffle=False,num_workers=0)
+    net=models.resnet18(weights=None); net.fc=nn.Linear(net.fc.in_features,2)
+    device="cuda" if torch.cuda.is_available() else "cpu"; net.to(device)
+    opt=torch.optim.AdamW(net.parameters(),lr=2e-4,weight_decay=1e-4); lossfn=nn.CrossEntropyLoss()
+    history=[]
+    for epoch in range(max(1,min(int(epochs),20))):
+        net.train(); total=correct=loss_sum=0
+        for x,y in train_dl:
+            x,y=x.to(device),y.to(device); opt.zero_grad(); logits=net(x); loss=lossfn(logits,y); loss.backward(); opt.step()
+            loss_sum+=float(loss.item())*len(y); correct+=int((logits.argmax(1)==y).sum()); total+=len(y)
+        net.eval(); vc=vt=0
+        with torch.no_grad():
+            for x,y in val_dl:
+                x,y=x.to(device),y.to(device); logits=net(x); vc+=int((logits.argmax(1)==y).sum()); vt+=len(y)
+        history.append({"epoch":epoch+1,"train_loss":loss_sum/max(total,1),"train_accuracy":correct/max(total,1),"validation_accuracy":vc/max(vt,1)})
+    return {"kind":"resnet18","state_dict":{k:v.detach().cpu() for k,v in net.state_dict().items()},"classes":classes,"image_size":image_size,"history":history,"counts":counts,"architecture":"ResNet18 trained from scratch","device_used":device,"torch_version":torch.__version__}
+
+def predict_resnet18(model_bundle,image):
+    torch,nn,_,_,_,models,transforms=_torch()
+    net=models.resnet18(weights=None); net.fc=nn.Linear(net.fc.in_features,2); net.load_state_dict(model_bundle["state_dict"]); net.eval()
+    size=int(model_bundle["image_size"])
+    tf=transforms.Compose([transforms.Resize((size,size)),transforms.ToTensor(),transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
+    x=tf(ImageOps.exif_transpose(image).convert("RGB")).unsqueeze(0)
+    with torch.no_grad(): p=torch.softmax(net(x),dim=1)[0].numpy()
+    return {c:float(v) for c,v in zip(model_bundle["classes"],p)}
+
+def train_lstm_csv(frame,target,group_column,time_column,feature_columns,epochs=12,sequence_length=32):
+    torch,nn,_,_,_,_,_=_torch()
+    if not group_column or not time_column or group_column not in frame or time_column not in frame: raise ValueError("Choose sequence/group and time-step columns.")
+    if not feature_columns: raise ValueError("Select at least one numeric signal feature.")
+    data=frame[[group_column,time_column,*feature_columns,target]].copy()
+    for c in [*feature_columns,target]: data[c]=pd.to_numeric(data[c],errors="coerce")
+    data=data.dropna(subset=[target,*feature_columns])
+    labels=sorted(data[target].unique().tolist())
+    if len(labels)!=2: raise ValueError("LSTM baseline currently supports exactly two numeric target labels.")
+    groups=[]
+    for gid,g in data.sort_values(time_column).groupby(group_column):
+        if g[target].nunique()!=1: raise ValueError(f"Target label changes within sequence {gid}; supply one label per recording/patient.")
+        arr=g[feature_columns].to_numpy(dtype=np.float32)
+        if len(arr)<4: continue
+        if len(arr)>sequence_length:
+            idx=np.linspace(0,len(arr)-1,sequence_length).astype(int); arr=arr[idx]
+        elif len(arr)<sequence_length:
+            pad=np.repeat(arr[-1:, :],sequence_length-len(arr),axis=0); arr=np.concatenate([arr,pad])
+        groups.append((arr,labels.index(g[target].iloc[0])))
+    if len(groups)<20: raise ValueError("Need at least 20 independent labelled sequences after grouping.")
+    rng=np.random.default_rng(42); order=rng.permutation(len(groups)); cut=max(1,int(len(order)*.8)); tr,va=order[:cut],order[cut:]
+    X=np.stack([x for x,_ in groups]); y=np.array([y for _,y in groups],dtype=np.int64)
+    mean=X[tr].mean(axis=(0,1),keepdims=True); std=X[tr].std(axis=(0,1),keepdims=True)+1e-6; X=np.clip((X-mean)/std,-8,8)
+    xt=torch.tensor(X[tr],dtype=torch.float32); yt=torch.tensor(y[tr],dtype=torch.long)
+    xv=torch.tensor(X[va],dtype=torch.float32); yv=torch.tensor(y[va],dtype=torch.long)
+    class LSTMNet(nn.Module):
+        def __init__(self,nf):
+            super().__init__(); self.lstm=nn.LSTM(nf,48,batch_first=True,bidirectional=True); self.head=nn.Sequential(nn.Dropout(.25),nn.Linear(96,32),nn.ReLU(),nn.Linear(32,2))
+        def forward(self,x):
+            z,_=self.lstm(x); return self.head(z[:,-1,:])
+    net=LSTMNet(len(feature_columns)); opt=torch.optim.AdamW(net.parameters(),lr=1e-3); lossfn=nn.CrossEntropyLoss(); history=[]
+    for ep in range(max(1,min(int(epochs),60))):
+        net.train(); opt.zero_grad(); logits=net(xt); loss=lossfn(logits,yt); loss.backward(); opt.step()
+        net.eval()
+        with torch.no_grad(): acc=float((net(xv).argmax(1)==yv).float().mean())
+        history.append({"epoch":ep+1,"train_loss":float(loss.item()),"validation_accuracy":acc})
+    return {"kind":"lstm","state_dict":{k:v.detach().cpu() for k,v in net.state_dict().items()},"classes":[str(x) for x in labels],"features":list(feature_columns),"sequence_length":sequence_length,"mean":mean.reshape(-1).tolist(),"std":std.reshape(-1).tolist(),"history":history,"n_sequences":len(groups),"architecture":"Bidirectional LSTM"}
