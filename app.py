@@ -530,7 +530,7 @@ elif page=="Privacy & Safety":
     st.markdown("[Google Gemini API terms and privacy](https://ai.google.dev/gemini-api/terms)")
 
 elif page=="Hybrid Quantum ML":
-    render_quantum_platform(st)
+    render_quantum_platform(st, OWNER_ID, AUTH_IDENTITY["authenticated"])
 
 elif page=="About":
     st.markdown("### Architecture and implementation status")
