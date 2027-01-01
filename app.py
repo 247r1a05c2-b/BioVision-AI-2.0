@@ -147,6 +147,31 @@ def detection_page(user):
      record_event(user,"prediction",bundle["name"],bundle["classes"][1] if score>=.5 else bundle["classes"][0],score)
      st.warning("Not a diagnosis or calibrated probability. Seek qualified expert interpretation.")
     except Exception as e: st.error(str(e))
+ elif chosen["kind"]=="resnet18":
+  from utils.deep_learning import predict_resnet18, gradcam_resnet18
+  f=st.file_uploader("Upload image for ResNet18",type=["jpg","jpeg","png","webp"],key="resnet_infer")
+  if f:
+   im=Image.open(f).convert("RGB"); st.image(im,width=350)
+   if st.button("Run ResNet18 + Grad-CAM",type="primary"):
+    try:
+     scores=predict_resnet18(bundle,im); pred=max(scores,key=scores.get); st.metric("Predicted research class",pred); st.dataframe(pd.DataFrame([{"Class":k,"Score":v} for k,v in scores.items()]),hide_index=True)
+     cam,_=gradcam_resnet18(bundle,im); heat=Image.fromarray(np.uint8(np.clip(cam,0,1)*255)).resize(im.size); overlay=Image.blend(im.convert("RGBA"),Image.merge("RGBA",(heat,Image.new("L",heat.size,0),Image.new("L",heat.size,0),Image.new("L",heat.size,110))),.35)
+     st.image(overlay.convert("RGB"),caption="Grad-CAM attention overlay — not an infected-region segmentation mask.")
+     record_event(user,"prediction",bundle["name"],pred,float(scores[pred]))
+     st.warning("Grad-CAM shows model attention, not proof of a lesion or disease location.")
+    except Exception as e: st.error(str(e))
+ elif chosen["kind"]=="lstm":
+  from utils.deep_learning import predict_lstm_csv
+  f=st.file_uploader("Upload signal CSV with sequence and time columns",type=["csv"],key="lstm_infer")
+  if f:
+   df=pd.read_csv(f); st.dataframe(df.head())
+   group=st.selectbox("Sequence / recording ID",list(df.columns),key="lstm_group"); timecol=st.selectbox("Time-step column",[x for x in df.columns if x!=group],key="lstm_time")
+   if st.button("Analyse signal sequences",type="primary"):
+    try:
+     results_l=predict_lstm_csv(bundle,df,group,timecol); st.dataframe(pd.DataFrame([{"Sequence":r["group"],"Prediction":r["prediction"],"Scores":str(r["scores"])} for r in results_l]),hide_index=True)
+     for r in results_l: record_event(user,"prediction",bundle["name"],r["prediction"],max(r["scores"].values()))
+     st.warning("Experimental sequence classification only; not a diagnosis.")
+    except Exception as e: st.error(str(e))
  else:
   with st.form("predict"):
    vals={f:st.number_input(f,value=0.0,key="x"+str(chosen["id"])+f) for f in bundle["features"]}; submit=st.form_submit_button("Run hybrid analysis")
