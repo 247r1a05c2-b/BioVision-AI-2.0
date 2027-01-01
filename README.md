@@ -31,7 +31,7 @@ Open the local URL (normally http://localhost:8501) and create an account. Copy 
 
 Deep learning is an optional dependency to keep the hosted lightweight app from exceeding free-tier memory:
 
-    pip install -r requirements-deep-learning.txt
+    pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 
 Then restart Streamlit and open **Deep Learning Studio**. PyTorch/torchvision CPU training can take several minutes. CUDA users should install a matching PyTorch build from the official PyTorch installation selector.
 
