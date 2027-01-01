@@ -40,7 +40,7 @@ Then restart Streamlit and open **Deep Learning Studio**. PyTorch/torchvision CP
 1. Register and sign in.
 2. Add a disease in **Add New Disease** and enter reviewed notes.
 3. Load a public dataset or upload a licensed, de-identified labelled CSV/image ZIP.
-4. Train tabular models in **Preprocessing & Training** or deep image/signal models in **Deep Learning Studio**.
+4. Save reusable CSV or labelled-image ZIP files in **Dataset Library**, then select them from **Preprocessing & Training**. Train tabular models or use **Deep Learning Studio** for optional image/signal models.
 5. Inspect training metrics and saved models.
 6. Open **Disease Detection** to test images, tabular features or signal recordings.
 7. Use **Disease Knowledge RAG** to retrieve matching notes from your own disease catalogue.
@@ -75,7 +75,7 @@ Public UCI datasets are fetched on demand. If retrieval fails, the app reports t
 
 ## Persistence and deployment
 
-The account tables and saved model artefacts use the same database path. Locally, SQLite is created in `database/platform.db`. On Render, configure a managed PostgreSQL `DATABASE_URL` to persist records across ephemeral instance replacement. Do not rely on the free instance's local filesystem for durable data. The deployed lightweight service does not install PyTorch by default; install the optional dependencies in a suitable host or use local training.
+Account records, uploaded dataset binaries and saved model artefacts use the same database. The Dataset Library stores the original uploaded CSV/ZIP bytes, SHA-256 checksum and owner metadata. The account tables and saved model artefacts use the same database path. Locally, SQLite is created in `database/platform.db`. On Render, configure a managed PostgreSQL `DATABASE_URL` to persist records across ephemeral instance replacement. Do not rely on the free instance's local filesystem for durable data. The deployed lightweight service does not install PyTorch by default; install the optional dependencies in a suitable host or use local training.
 
 ## Quantum and hardware limitations
 
