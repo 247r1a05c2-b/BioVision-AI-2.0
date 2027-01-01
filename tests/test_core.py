@@ -54,3 +54,10 @@ def test_artifact_store_uses_same_database_filename():
     from utils import quantum_artifacts as artifacts
     assert artifacts.DB_PATH.name=="platform.db"
     assert store.DB_PATH.name=="platform.db"
+
+def test_optional_llm_module_imports_without_api_key(monkeypatch):
+    from utils.llm_guidance import generate_grounded_guidance
+    monkeypatch.delenv("GEMINI_API_KEY",raising=False)
+    answer,status=generate_grounded_guidance("What is this?",[{"disease":"Example","category":"Plant","retrieved_context":"Example notes"}])
+    assert answer is None
+    assert "GEMINI_API_KEY" in status
