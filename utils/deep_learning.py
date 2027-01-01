@@ -127,3 +127,41 @@ def train_lstm_csv(frame,target,group_column,time_column,feature_columns,epochs=
         with torch.no_grad(): acc=float((net(xv).argmax(1)==yv).float().mean())
         history.append({"epoch":ep+1,"train_loss":float(loss.item()),"validation_accuracy":acc})
     return {"kind":"lstm","state_dict":{k:v.detach().cpu() for k,v in net.state_dict().items()},"classes":[str(x) for x in labels],"features":list(feature_columns),"sequence_length":sequence_length,"mean":mean.reshape(-1).tolist(),"std":std.reshape(-1).tolist(),"history":history,"n_sequences":len(groups),"architecture":"Bidirectional LSTM"}
+
+def predict_lstm_csv(model_bundle,frame,group_column,time_column):
+    torch,nn,_,_,_,_,_=_torch()
+    features=model_bundle["features"]; length=int(model_bundle["sequence_length"])
+    class LSTMNet(nn.Module):
+        def __init__(self,nf):
+            super().__init__(); self.lstm=nn.LSTM(nf,48,batch_first=True,bidirectional=True); self.head=nn.Sequential(nn.Dropout(.25),nn.Linear(96,32),nn.ReLU(),nn.Linear(32,2))
+        def forward(self,x):
+            z,_=self.lstm(x); return self.head(z[:,-1,:])
+    net=LSTMNet(len(features)); net.load_state_dict(model_bundle["state_dict"]); net.eval()
+    output=[]
+    for gid,g in frame.sort_values(time_column).groupby(group_column):
+        arr=g[features].apply(pd.to_numeric,errors="coerce").dropna().to_numpy(dtype=np.float32)
+        if not len(arr): continue
+        if len(arr)>length: arr=arr[np.linspace(0,len(arr)-1,length).astype(int)]
+        elif len(arr)<length: arr=np.concatenate([arr,np.repeat(arr[-1:,:],length-len(arr),axis=0)])
+        arr=np.clip((arr-np.array(model_bundle["mean"]))/np.array(model_bundle["std"]),-8,8)
+        with torch.no_grad(): probs=torch.softmax(net(torch.tensor(arr[None],dtype=torch.float32)),dim=1)[0].numpy()
+        output.append({"group":str(gid),"prediction":model_bundle["classes"][int(np.argmax(probs))],"scores":{c:float(v) for c,v in zip(model_bundle["classes"],probs)}})
+    return output
+
+def gradcam_resnet18(model_bundle,image):
+    """Return a normalized Grad-CAM overlay for the last ResNet18 convolution block."""
+    torch,nn,_,_,_,models,transforms=_torch()
+    net=models.resnet18(weights=None); net.fc=nn.Linear(net.fc.in_features,2); net.load_state_dict(model_bundle["state_dict"]); net.eval()
+    activation={}; gradient={}
+    def forward_hook(_,__,out): activation["v"]=out
+    def backward_hook(_,gin,gout): gradient["v"]=gout[0]
+    h1=net.layer4.register_forward_hook(forward_hook); h2=net.layer4.register_full_backward_hook(backward_hook)
+    size=int(model_bundle["image_size"])
+    tf=transforms.Compose([transforms.Resize((size,size)),transforms.ToTensor(),transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
+    x=tf(ImageOps.exif_transpose(image).convert("RGB")).unsqueeze(0)
+    net.zero_grad(); logits=net(x); cls=int(logits.argmax(1)); logits[0,cls].backward()
+    weights=gradient["v"].mean(dim=(2,3),keepdim=True); cam=torch.relu((weights*activation["v"]).sum(dim=1,keepdim=True))
+    cam=torch.nn.functional.interpolate(cam,size=(size,size),mode="bilinear",align_corners=False)[0,0]
+    cam=cam.detach().numpy(); cam=(cam-cam.min())/(cam.max()-cam.min()+1e-8)
+    h1.remove(); h2.remove()
+    return cam,model_bundle["classes"][cls]
