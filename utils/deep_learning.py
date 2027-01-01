@@ -79,7 +79,23 @@ def train_resnet18_zip(uploaded_zip, epochs=4, batch_size=16, image_size=160):
             for x,y in val_dl:
                 x,y=x.to(device),y.to(device); logits=net(x); vc+=int((logits.argmax(1)==y).sum()); vt+=len(y)
         history.append({"epoch":epoch+1,"train_loss":loss_sum/max(total,1),"train_accuracy":correct/max(total,1),"validation_accuracy":vc/max(vt,1)})
-    return {"kind":"resnet18","state_dict":{k:v.detach().cpu() for k,v in net.state_dict().items()},"classes":classes,"image_size":image_size,"history":history,"counts":counts,"architecture":"ResNet18 trained from scratch","device_used":device,"torch_version":torch.__version__}
+    state={k:v.detach().cpu() for k,v in net.state_dict().items()}
+    # Use learned CNN embeddings as inputs to the classical + four-qubit VQC comparison.
+    hybrid_bundle=None
+    try:
+        from utils.hybrid_quantum import train_models
+        feature_net=models.resnet18(weights=None); feature_net.load_state_dict(state); feature_net.fc=nn.Identity(); feature_net.eval()
+        emb=[]; labs=[]
+        feature_tf=ImageDS(train_rows,False)
+        feature_dl=DataLoader(feature_tf,batch_size=batch_size,shuffle=False,num_workers=0)
+        with torch.no_grad():
+            for xb,yb in feature_dl:
+                emb.extend(feature_net(xb).numpy()); labs.extend(yb.numpy())
+        hybrid_bundle=train_models(pd.DataFrame(np.asarray(emb),columns=[f"resnet_embedding_{i}" for i in range(512)]),pd.Series([classes[int(i)] for i in labs]),steps=3)
+    except Exception as exc:
+        hybrid_error=str(exc)[:300]
+    else: hybrid_error=""
+    return {"kind":"resnet18","state_dict":state,"classes":classes,"image_size":image_size,"history":history,"counts":counts,"architecture":"ResNet18 trained from scratch + optional CNN-embedding classical/VQC fusion","device_used":device,"torch_version":torch.__version__,"hybrid_bundle":hybrid_bundle,"hybrid_error":hybrid_error}
 
 def predict_resnet18(model_bundle,image):
     torch,nn,_,_,_,models,transforms=_torch()
@@ -87,8 +103,19 @@ def predict_resnet18(model_bundle,image):
     size=int(model_bundle["image_size"])
     tf=transforms.Compose([transforms.Resize((size,size)),transforms.ToTensor(),transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
     x=tf(ImageOps.exif_transpose(image).convert("RGB")).unsqueeze(0)
-    with torch.no_grad(): p=torch.softmax(net(x),dim=1)[0].numpy()
-    return {c:float(v) for c,v in zip(model_bundle["classes"],p)}
+    with torch.no_grad():
+        logits=net(x); p=torch.softmax(logits,dim=1)[0].numpy()
+    scores={c:float(v) for c,v in zip(model_bundle["classes"],p)}
+    if model_bundle.get("hybrid_bundle") is not None:
+        feature_net=models.resnet18(weights=None); feature_net.load_state_dict(model_bundle["state_dict"]); feature_net.fc=nn.Identity(); feature_net.eval()
+        with torch.no_grad(): embedding=feature_net(x).numpy()
+        hb=model_bundle["hybrid_bundle"]; xx=hb["preprocessor"].transform(pd.DataFrame(embedding,columns=hb["features"])).astype(float)
+        for name,m in hb["models"].items(): scores["CNN embedding · "+name]=float(m.predict_proba(xx)[0,1])
+        if hb.get("quantum_model") is not None:
+            qx=np.pad(xx,((0,0),(0,max(0,4-xx.shape[1]))))[:,:4]; q=float(hb["quantum_model"].predict_proba(qx)[0])
+            scores["CNN embedding · Quantum VQC"]=q
+            scores["CNN embedding · Hybrid RF + VQC"]=.5*(scores.get("CNN embedding · Random Forest",q)+q)
+    return scores
 
 def train_lstm_csv(frame,target,group_column,time_column,feature_columns,epochs=12,sequence_length=32):
     torch,nn,_,_,_,_,_=_torch()
@@ -126,7 +153,15 @@ def train_lstm_csv(frame,target,group_column,time_column,feature_columns,epochs=
         net.eval()
         with torch.no_grad(): acc=float((net(xv).argmax(1)==yv).float().mean())
         history.append({"epoch":ep+1,"train_loss":float(loss.item()),"validation_accuracy":acc})
-    return {"kind":"lstm","state_dict":{k:v.detach().cpu() for k,v in net.state_dict().items()},"classes":[str(x) for x in labels],"features":list(feature_columns),"sequence_length":sequence_length,"mean":mean.reshape(-1).tolist(),"std":std.reshape(-1).tolist(),"history":history,"n_sequences":len(groups),"architecture":"Bidirectional LSTM"}
+    # The sequence representation is also evaluated by classical and quantum ML.
+    hybrid_bundle=None; hybrid_error=""
+    try:
+        from utils.hybrid_quantum import train_models
+        net.eval()
+        with torch.no_grad(): embeddings=net.lstm(torch.tensor(X[tr],dtype=torch.float32))[0][:,-1,:].numpy()
+        hybrid_bundle=train_models(pd.DataFrame(embeddings,columns=[f"lstm_embedding_{i}" for i in range(96)]),pd.Series([str(labels[i]) for i in y[tr]]),steps=3)
+    except Exception as exc: hybrid_error=str(exc)[:300]
+    return {"kind":"lstm","state_dict":{k:v.detach().cpu() for k,v in net.state_dict().items()},"classes":[str(x) for x in labels],"features":list(feature_columns),"sequence_length":sequence_length,"mean":mean.reshape(-1).tolist(),"std":std.reshape(-1).tolist(),"history":history,"n_sequences":len(groups),"architecture":"Bidirectional LSTM + optional sequence-embedding classical/VQC fusion","hybrid_bundle":hybrid_bundle,"hybrid_error":hybrid_error}
 
 def predict_lstm_csv(model_bundle,frame,group_column,time_column):
     torch,nn,_,_,_,_,_=_torch()
@@ -144,8 +179,18 @@ def predict_lstm_csv(model_bundle,frame,group_column,time_column):
         if len(arr)>length: arr=arr[np.linspace(0,len(arr)-1,length).astype(int)]
         elif len(arr)<length: arr=np.concatenate([arr,np.repeat(arr[-1:,:],length-len(arr),axis=0)])
         arr=np.clip((arr-np.array(model_bundle["mean"]))/np.array(model_bundle["std"]),-8,8)
-        with torch.no_grad(): probs=torch.softmax(net(torch.tensor(arr[None],dtype=torch.float32)),dim=1)[0].numpy()
-        output.append({"group":str(gid),"prediction":model_bundle["classes"][int(np.argmax(probs))],"scores":{c:float(v) for c,v in zip(model_bundle["classes"],probs)}})
+        with torch.no_grad():
+            tx=torch.tensor(arr[None],dtype=torch.float32); probs=torch.softmax(net(tx),dim=1)[0].numpy(); embedding=net.lstm(tx)[0][:,-1,:].numpy()
+        scores={c:float(v) for c,v in zip(model_bundle["classes"],probs)}
+        hb=model_bundle.get("hybrid_bundle")
+        if hb is not None:
+            xx=hb["preprocessor"].transform(pd.DataFrame(embedding,columns=hb["features"])).astype(float)
+            for name,m in hb["models"].items(): scores["LSTM embedding · "+name]=float(m.predict_proba(xx)[0,1])
+            if hb.get("quantum_model") is not None:
+                qx=np.pad(xx,((0,0),(0,max(0,4-xx.shape[1]))))[:,:4]; q=float(hb["quantum_model"].predict_proba(qx)[0])
+                scores["LSTM embedding · Quantum VQC"]=q
+                scores["LSTM embedding · Hybrid RF + VQC"]=.5*(scores.get("LSTM embedding · Random Forest",q)+q)
+        output.append({"group":str(gid),"prediction":model_bundle["classes"][int(np.argmax(probs))],"scores":scores})
     return output
 
 def gradcam_resnet18(model_bundle,image):
