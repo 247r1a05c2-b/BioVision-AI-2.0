@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: biovision-hybrid-quantum
+    name: hybrid-quantum-disease-platform
     runtime: python
     plan: free
     region: singapore
