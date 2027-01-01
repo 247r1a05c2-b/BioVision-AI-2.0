@@ -534,7 +534,7 @@ elif page=="Hybrid Quantum ML":
 
 elif page=="About":
     st.markdown("### Architecture and implementation status")
-    st.write("BioVision AI 2.0 combines Gemini Vision, local RAG, multimodal image review and a Hybrid Quantum ML research workspace. The quantum module benchmarks classical models against a PennyLane variational quantum classifier on public or user-supplied tabular datasets. It does not import BioVision 1's TensorFlow models or training datasets.")
+    st.write("BioVision AI 2.0 combines Gemini Vision, local RAG, multimodal image review and a Hybrid Quantum ML research workspace. The quantum module accepts public or custom tabular datasets and labelled image ZIPs, runs classical and PennyLane VQC comparisons, supports independent benchmark manifests, offers optional IBM Quantum hardware circuit execution, and stores model artifacts in PostgreSQL for authenticated accounts. It does not import BioVision 1's TensorFlow models or training datasets.")
     st.markdown("""
     | Diagram layer | Current implementation |
     |---|---|
@@ -550,7 +550,11 @@ elif page=="About":
     | Reporting | PDF and CSV export |
     | Hybrid ML | Logistic Regression, Random Forest, SVM, four-qubit PennyLane VQC and RF+VQC score fusion |
     | Quantum evaluation | Held-out accuracy, precision, recall, F1, ROC-AUC, confusion matrix and ROC curve |
-    | Dataset extension | Public WDBC / UCI datasets and user-uploaded binary tabular CSV datasets |
+    | Dataset extension | Public WDBC / UCI datasets, binary CSV datasets and labelled two-class image ZIPs |
+    | Image-to-quantum | Four handcrafted RGB/texture features feed the classical, VQC and hybrid models |
+    | Independent validation | Adjudicated held-out manifest with group leakage checks and subgroup metrics |
+    | Real hardware | Optional IBM Quantum 4-qubit circuit execution with job ID and counts |
+    | Persistent models | PostgreSQL artifact registry, owner-scoped to authenticated OIDC subject |
     """)
-    st.info("Research limitations: the quantum circuit runs on a classical simulator, not quantum hardware; benchmark results do not establish quantum advantage or clinical early-detection benefit; uploaded disease models are session-scoped; and all outputs require qualified expert review. Configure authentication and persistent storage before handling sensitive data.")
+    st.info("Research limitations: PennyLane model training runs on a classical simulator; IBM hardware execution is a separate circuit smoke test. Image features are handcrafted, not clinically validated embeddings. Independent benchmark metrics do not establish clinical validity or early-detection benefit. Persistent model access requires OIDC sign-in and PostgreSQL. All outputs require qualified expert review.")
     st.code(f"Python runtime: 3.12\nGemini model: {get_model_name()}\nAPI key configured: {'Yes' if get_api_key() else 'No'}\nHistory enabled: {'Yes' if CAN_SAVE_HISTORY else 'No'}")
