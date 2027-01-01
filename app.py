@@ -278,6 +278,11 @@ def knowledge_rag_page(user):
  if st.button("Retrieve knowledge",type="primary",disabled=not q.strip()):
   rows=retrieve_disease_knowledge(q,list_diseases(user))
   if not rows: st.info("No matching notes found. Add a disease and reviewed knowledge notes first.")
+  else:
+   from utils.llm_guidance import generate_grounded_guidance
+   answer,status=generate_grounded_guidance(q,rows)
+   if answer: st.markdown("### Grounded guidance"); st.write(answer); st.caption(status)
+   else: st.info(status)
   for item in rows:
    with st.expander(f"{item['disease']} · relevance {item['score']:.2f}",expanded=True):
     st.write(item["retrieved_context"]); st.caption(item["source"])
