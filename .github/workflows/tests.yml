@@ -1,4 +1,4 @@
-name: BioVision tests
+name: Hybrid Quantum Platform tests
 on:
   push:
     branches: [hybrid-quantum-rebuild]
