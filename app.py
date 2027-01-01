@@ -312,7 +312,9 @@ def main():
  elif page=="Analytics Dashboard": analytics_page(user)
  elif page=="Feedback Loop": feedback_page(user)
  elif page=="Quantum Hardware": hardware_page()
- elif page=="Clinical Validation": validation_page()\n elif page=="Deep Learning Studio": deep_learning_page(user)\n elif page=="Disease Knowledge RAG": knowledge_rag_page(user)
+ elif page=="Clinical Validation": validation_page()
+ elif page=="Deep Learning Studio": deep_learning_page(user)
+ elif page=="Disease Knowledge RAG": knowledge_rag_page(user)
  elif page=="Saved Models":
   st.title("Saved Models"); rows=list_artifacts(user)
   if rows:
