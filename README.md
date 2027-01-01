@@ -1,81 +1,77 @@
-# BioVision AI 2.0 — Multimodal Healthcare + Hybrid Quantum ML Platform
+# Hybrid Quantum Machine Learning Platform for Early Disease Detection
 
-BioVision AI 2.0 combines image-based educational review, local retrieval-augmented guidance, tabular and image-feature hybrid quantum ML experiments, independent benchmark reporting, optional IBM Quantum hardware execution, and account-scoped model artifacts.
+A standalone research application for MedTech, BioTech and HealthTech. This repository contains one project only: the Hybrid Quantum Machine Learning Platform for Early Disease Detection. It is not a BioVision product and does not depend on another application.
 
-## Multimodal BioVision workspace
-- Human, animal and plant analysis domains.
-- Image upload and camera capture with format, size and EXIF checks.
-- Gemini Vision observations (requires GEMINI_API_KEY).
-- Local lexical RAG over curated health, veterinary and plant references.
-- Follow-up assistant, voice guidance and source trail.
-- PDF reports, optional history, reviewer feedback and analytics.
-- Responsible-use warnings and explicit uncertainty; not a diagnostic device.
+## Architecture
 
-## Hybrid Quantum ML workspace
-- Wisconsin Diagnostic Breast Cancer public benchmark.
-- Optional UCI Heart Disease and Diabetes Health Indicators datasets.
-- Upload a labelled binary tabular CSV and optionally a separate independent test CSV.
-- Logistic Regression, Random Forest and SVM baselines.
-- Four-qubit PennyLane variational quantum classifier (angle embedding + trainable entangling layers).
-- Hybrid Random Forest + VQC score fusion.
-- Held-out accuracy, precision, recall, F1, ROC-AUC, confusion matrices, ROC curves and CSV export.
-- Feature screening for trained tabular models.
-
-## Image-to-quantum integration
-- Upload a ZIP with exactly two class folders, e.g. healthy/*.jpg and disease/*.jpg.
-- Four transparent handcrafted features are extracted: mean red, green and blue channel values, plus grayscale texture standard deviation.
-- Classical baselines, VQC and RF+VQC are trained on those image-derived features.
-- A new image can be passed through the saved image-feature model for experimental scores.
-- This is an explainable baseline demonstrating the image-to-quantum data path. It is not a pretrained medical image encoder or validated image diagnostic model.
-- Dataset must be licensed, de-identified and split by patient/subject/site before claiming independent performance.
-
-## Independent clinical / domain validation framework
-- Upload a manifest containing image_id, group_id, domain, split, true_label, predicted_label, reviewer_id, adjudicated, source_id.
-- Group IDs are checked for leakage across train/validation/test.
-- Metrics are calculated only on adjudicated held-out test rows, with per-class and domain subgroup reporting.
-- A benchmark report is not clinical validation. Prospective studies, qualified expert review, representative external cohorts, ethics/privacy approval, calibration and applicable regulatory review remain necessary.
-
-## Real quantum hardware
-- Optional IBM Quantum integration submits a 4-qubit angle-encoding / entangling circuit and records backend, job ID, shots and measurement counts.
-- The token is entered for the run and is not saved by the application.
-- Hardware execution is a circuit smoke test, not training of the disease classifier on hardware.
-- Requires an IBM Quantum account, API token, available operational backend, account access/credits and Qiskit dependencies.
-- PennyLane VQC training still runs on the classical state-vector simulator. No quantum advantage is claimed.
-
-## Persistent custom model storage
-- Model artifacts and optional source dataset bytes are stored in the PostgreSQL quantum_artifacts table.
-- Artifacts are scoped to the authenticated OIDC subject; SQLite is used for local development.
-- Cross-session persistence on the hosted app requires configuring Streamlit OIDC sign-in. Do not use session IDs for durable ownership.
-- Only store licensed, de-identified data. Avoid patient identifiers and sensitive records.
+1. Multi-modal data collection: labelled medical/biological image archives, clinical CSVs, vital signs and biosignal CSVs, plus public datasets.
+2. Preprocessing and feature engineering: data inspection, numeric conversion, missing-value imputation, scaling, feature selection and safe image extraction.
+3. Classical ML: Logistic Regression, Random Forest and SVM baselines.
+4. Quantum ML: four-qubit PennyLane variational quantum classifier (angle embedding, trainable entangling layers and Pauli-Z measurement).
+5. Hybrid fusion: compare classical models, VQC and a simple Random Forest + VQC score blend.
+6. Disease detection and explainability: model scores, selected features, confusion matrix, ROC curves and class-level metrics.
+7. Add new disease: per-account disease catalogue with category, symptoms, descriptions and knowledge notes; train a model by uploading labelled data.
+8. Analytics and feedback loop: account-scoped prediction history, score distributions, feedback records and explicit retraining.
+9. Deployment and security: Streamlit web app, account registration, salted scrypt password hashes, SQLite locally and PostgreSQL when DATABASE_URL is set.
 
 ## Run locally (Windows / Anaconda Prompt)
 
-    conda create -n biovision python=3.12 -y
-    conda activate biovision
+    conda create -n quantum-health python=3.12 -y
+    conda activate quantum-health
     pip install -r requirements.txt
     streamlit run app.py
 
-GEMINI_API_KEY is optional and is used only for Gemini Vision and LLM features. Quantum ML does not require a Gemini key. IBM hardware execution requires an IBM Quantum token at run time.
+Open the local URL printed by Streamlit (normally http://localhost:8501). Create an account in the application. The app creates its database tables automatically.
+
+## Deploy
+
+The app is configured for Render with a Python runtime and Streamlit health endpoint. Set DATABASE_URL to a PostgreSQL connection string in the Render service environment for persistent hosted storage. Without it, SQLite is used; on ephemeral hosting, local SQLite may be reset on redeploy or instance replacement.
 
 ## Data sources
-- Wisconsin Diagnostic Breast Cancer: scikit-learn public mirror of the UCI dataset.
+
+- Wisconsin Diagnostic Breast Cancer: scikit-learn public dataset mirror.
 - Heart Disease: UCI Machine Learning Repository dataset ID 45.
 - Diabetes Health Indicators: UCI Machine Learning Repository dataset ID 891.
-- User datasets: upload only de-identified, licensed data you have permission to use.
+- User-supplied data: CSV or a ZIP containing two labelled image folders.
 
-UCI datasets are fetched on demand. If retrieval fails, the app reports the error and does not silently substitute synthetic rows. Preprocessing is fitted on training data only. A stratified hold-out split is used unless a separate test CSV is supplied.
+Public UCI datasets are fetched on demand. If retrieval fails, the application reports the error; it does not silently replace missing data with synthetic samples. Only upload licensed, de-identified data.
 
-## Quantum implementation
-The VQC uses four simulated qubits, angle embedding, trainable entangling layers, Pauli-Z expectation measurement and a classical optimizer. The simulator runs on ordinary CPU hardware. The hybrid score is a simple 50/50 average of Random Forest and VQC scores and is not calibrated.
+## Supported custom datasets
 
-## Important limitations
-- Student research prototype, not a medical, veterinary or agricultural diagnostic device.
-- Benchmark scores do not prove clinical validity, generalizability, patient-level risk calibration or early-detection benefit.
-- Quantum simulation is not quantum hardware; the IBM circuit runner is a separate hardware execution demonstration.
-- Gemini describes visible observations; it is not a trained image disease classifier.
-- The image-to-quantum path uses handcrafted RGB/texture features, not learned medical image embeddings.
-- Segmentation requires a validated domain-specific checkpoint; lesion masks are not invented.
-- Do not upload identifiable patient records or use outputs for emergency, treatment, medication or pesticide decisions.
-- Human and animal concerns require qualified professionals; plant issues require local agronomy expertise.
+### Tabular / clinical / biosignal CSV
+Use numeric input features and one binary target column. At least 24 labelled rows and eight rows per class are required by the current benchmark trainer. An optional independent test CSV must contain the same feature columns and target labels.
 
-See docs/DATA_GOVERNANCE.md and docs/BENCHMARK_PROTOCOL.md before importing external datasets.
+### Image ZIP
+Use exactly two class directories, e.g.:
+
+    dataset.zip
+      healthy/
+        image001.jpg
+        image002.jpg
+      disease/
+        image101.jpg
+        image102.jpg
+
+At least 24 readable images and eight per class are required. Four transparent features are extracted (mean red, green and blue channels, grayscale texture standard deviation) and passed to the same classical/VQC trainer. This is a baseline bridge from images to quantum ML, not a medical-grade CNN or pretrained image encoder.
+
+## Quantum implementation and limitations
+
+The VQC uses four qubits on PennyLane's classical state-vector simulator. It does not run on quantum hardware. The separate IBM Quantum page submits a four-qubit circuit to real hardware when the user provides an IBM Quantum token and has access to an operational backend. That hardware circuit is a demonstration, not quantum training of the disease classifier.
+
+The current release does not include production CNN/ResNet training, LSTM/Transformer sequence models, automated lesion segmentation/heatmaps, or prospective clinical validation. Biosignal CSVs are currently treated as numeric tabular/window features. These are explicit next development phases, not claimed features.
+
+The hybrid score is a simple 50/50 average of Random Forest and VQC outputs and is not calibrated. A model score is not a patient-specific disease probability. No quantum advantage is claimed.
+
+## Clinical and safety boundary
+
+This is a student research prototype, not a medical device or clinical decision-support system. Benchmark scores do not prove early-detection benefit, clinical validity, generalizability, patient-level calibration or regulatory clearance. Qualified professionals must interpret any health-related information. Never use the application for emergencies or treatment decisions.
+
+## Project structure
+
+- app.py — Streamlit application and navigation.
+- utils/hybrid_quantum.py — classical and PennyLane VQC training.
+- utils/quantum_image.py — image feature extraction and image-model inference.
+- utils/quantum_hardware.py — optional IBM Quantum circuit execution.
+- utils/quantum_artifacts.py — account-scoped model persistence.
+- utils/platform_store.py — accounts, disease catalogue and feedback/history.
+- utils/clinical_validation.py — independent manifest metrics and leakage checks.
