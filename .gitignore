@@ -15,3 +15,4 @@ database/*.jsonl
 reports/*.pdf
 logs/
 *.log
+\n# Local platform databases and model artefacts\ndatabase/\n*.joblib\n*.pkl\n
