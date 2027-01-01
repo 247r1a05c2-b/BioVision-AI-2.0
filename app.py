@@ -1,4 +1,5 @@
 from __future__ import annotations
+import io
 import numpy as np, pandas as pd, plotly.express as px, plotly.graph_objects as go, streamlit as st
 from PIL import Image
 from sklearn.metrics import confusion_matrix, roc_curve
@@ -8,6 +9,7 @@ from utils.quantum_hardware import run_ibm_hardware_circuit
 from utils.quantum_artifacts import save_artifact, list_artifacts, load_artifact, delete_artifact
 from utils.clinical_validation import evaluate_manifest
 from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases, record_event, get_events
+from utils.dataset_store import save_dataset, list_datasets, get_dataset, delete_dataset, MAX_DATASET_BYTES
 from utils.rag_engine import retrieve_disease_knowledge
 
 st.set_page_config(page_title="Hybrid Quantum Machine Learning Platform for Early Disease Detection",page_icon="⚛️",layout="wide")
@@ -99,38 +101,109 @@ def data_page():
    except Exception as e: st.error(str(e))
   if "public" in st.session_state: st.dataframe(st.session_state.public[0].head())
 
+def dataset_library_page(user):
+ st.title("🗂️ Dataset Library")
+ st.write("Upload CSV or labelled-image ZIP files. They are stored in your account database and remain available after sign-out and restart when PostgreSQL is configured for the hosted app.")
+ with st.form("save_dataset_form",clear_on_submit=True):
+  uploaded=st.file_uploader("Choose a CSV dataset or ZIP of labelled images",type=["csv","zip"])
+  dataset_name=st.text_input("Dataset name",placeholder="e.g. Heart disease training set")
+  disease_name=st.text_input("Disease / research task",placeholder="e.g. Heart Disease")
+  domain=st.selectbox("Domain",["Human","Animal","Plant","Other"])
+  save=st.form_submit_button("Save dataset permanently",type="primary")
+ if save:
+  try:
+   if uploaded is None: raise ValueError("Choose a CSV or ZIP file first.")
+   if uploaded.size>MAX_DATASET_BYTES: raise ValueError("File exceeds the 200 MB upload limit.")
+   did=save_dataset(user,dataset_name,disease_name,domain,uploaded.name,uploaded.getvalue())
+   record_event(user,"dataset",disease_name,f"Saved dataset #{did}: {uploaded.name}")
+   st.success(f"Dataset saved to your account as #{did}.")
+  except Exception as e: st.error(str(e))
+ st.divider()
+ rows=list_datasets(user)
+ st.subheader(f"Your saved datasets ({len(rows)})")
+ if not rows:
+  st.info("No saved datasets yet. Upload a CSV or ZIP above.")
+  return
+ for item in rows:
+  with st.expander(f"#{item['id']} · {item['dataset_name']} · {item['file_type']}"):
+   st.write(f"**Disease/task:** {item['disease_name']} · **Domain:** {item['domain']}")
+   st.caption(f"{item['file_name']} · {item['size_bytes']/1024/1024:.2f} MB · SHA-256: {item['sha256']}")
+   saved=get_dataset(user,int(item["id"]))
+   c1,c2=st.columns(2)
+   c1.download_button("Download original",saved["payload"],file_name=item["file_name"],key=f"dataset_dl_{item['id']}")
+   if item["file_type"]=="csv":
+    try: st.dataframe(pd.read_csv(io.BytesIO(saved["payload"])).head(20),use_container_width=True)
+    except Exception as e: st.warning(f"CSV preview unavailable: {e}")
+   else: st.caption("Image ZIP is stored unchanged. Use class_name/image.jpg folders.")
+   if c2.button("Delete dataset",key=f"dataset_del_{item['id']}"):
+    delete_dataset(user,int(item["id"])); st.success("Dataset deleted."); st.rerun()
+
 def training_page(user):
  st.title("🧹 Data Preprocessing & Hybrid Model Training")
- t1,t2=st.tabs(["Clinical / tabular data","Medical / biological images"])
+ st.caption("Use a dataset already saved in Dataset Library, or upload one just for this training run.")
+ t1,t2=st.tabs(["Clinical / tabular CSV","Medical / biological image ZIP"])
  with t1:
-  f=st.file_uploader("Training CSV (numeric features and binary target)",type=["csv"],key="tabtrain")
-  if f:
-   df=pd.read_csv(f); st.write(f"{len(df)} rows · {len(df.columns)} columns"); st.dataframe(df.head(8))
-   target=st.selectbox("Target column",list(df.columns)); nums=[x for x in df if x!=target and pd.api.types.is_numeric_dtype(df[x])]
-   features=st.multiselect("Feature columns",nums,default=nums[:min(20,len(nums))])
-   testfile=st.file_uploader("Independent test CSV (optional)",type=["csv"],key="tabtest")
-   testdf=pd.read_csv(testfile) if testfile else None
-   name=st.text_input("Disease / research task name",key="tabname"); steps=st.slider("VQC optimizer iterations",2,8,4,key="tabsteps")
-   if st.button("Preprocess and train",type="primary",disabled=not features or not name.strip()):
-    try:
-     with st.spinner("Training classical and quantum models…"):
-      bundle=train_models(df[features],df[target],steps,testdf,target if testdf is not None else None); bundle["source"]="Uploaded clinical/tabular CSV"; bundle["dataset_name"]=name
-      mid=save_model(user,bundle,name,"tabular",f.getvalue()); st.session_state.last_bundle=bundle; st.session_state.last_kind="tabular"; st.session_state.last_name=name
-      record_event(user,"training",name,"trained")
-     st.success(f"Trained and saved model #{mid}.")
-    except Exception as e: st.error(str(e))
-  if st.session_state.get("last_kind")=="tabular": results(st.session_state.last_bundle,"Latest tabular training")
- with t2:
-  z=st.file_uploader("ZIP with two labelled class folders",type=["zip"],key="imagetrain"); name=st.text_input("Disease / image task name",key="imgname")
-  steps=st.slider("Image VQC iterations",2,8,4,key="imgsteps")
-  if z and st.button("Extract features and train image models",type="primary",disabled=not name.strip()):
+  mode=st.radio("Dataset source",["Use saved dataset","Upload for this run"],horizontal=True,key="tab_source_mode")
+  raw=None; fname=""
+  if mode=="Use saved dataset":
+   choices=[d for d in list_datasets(user) if d["file_type"]=="csv"]
+   if choices:
+    did=st.selectbox("Saved CSV",[d["id"] for d in choices],format_func=lambda x:next(f"#{d['id']} · {d['dataset_name']} · {d['disease_name']}" for d in choices if d["id"]==x),key="saved_csv_id")
+    saved=get_dataset(user,int(did)); raw=saved["payload"]; fname=saved["file_name"]
+   else: st.info("No saved CSV yet. Upload one in Dataset Library or choose Upload for this run.")
+  else:
+   f=st.file_uploader("Training CSV",type=["csv"],key="tabtrain")
+   if f: raw=f.getvalue(); fname=f.name
+  if raw:
    try:
-    with st.spinner("Extracting image features and training…"):
-     bundle=train_from_image_zip(z,steps); bundle["dataset_name"]=name; mid=save_model(user,bundle,name,"image",z.getvalue())
-     st.session_state.last_bundle=bundle; st.session_state.last_kind="image"; st.session_state.last_name=name; record_event(user,"training",name,"trained")
-    st.success(f"Image model saved as #{mid}.")
-   except Exception as e: st.error(str(e))
-  if st.session_state.get("last_kind")=="image": results(st.session_state.last_bundle,"Latest image training")
+    df=pd.read_csv(io.BytesIO(raw)); st.write(f"{len(df)} rows · {len(df.columns)} columns · {fname}"); st.dataframe(df.head(8))
+    target=st.selectbox("Target column",list(df.columns),key="tab_target")
+    nums=[x for x in df if x!=target and pd.api.types.is_numeric_dtype(df[x])]
+    features=st.multiselect("Feature columns",nums,default=nums[:min(20,len(nums))],key="tab_features")
+    testfile=st.file_uploader("Independent test CSV (optional)",type=["csv"],key="tabtest")
+    testdf=pd.read_csv(testfile) if testfile else None
+    meta=next((d for d in list_datasets(user) if d["file_name"]==fname),None)
+    default_name=meta["disease_name"] if meta else Path(fname).stem
+    name=st.text_input("Disease / research task name",value=default_name,key="tabname")
+    steps=st.slider("VQC optimizer iterations",2,8,4,key="tabsteps")
+    if st.button("Preprocess and train",type="primary",disabled=not features or not name.strip(),key="train_tab"):
+     try:
+      with st.spinner("Training classical and quantum models…"):
+       bundle=train_models(df[features],df[target],steps,testdf,target if testdf is not None else None)
+       bundle["source"]="Saved/uploaded clinical or tabular CSV"; bundle["dataset_name"]=name
+       mid=save_model(user,bundle,name,"tabular",raw)
+       st.session_state.last_bundle=bundle; st.session_state.last_kind="tabular"; st.session_state.last_name=name
+       record_event(user,"training",name,"trained")
+      st.success(f"Trained and saved model #{mid}.")
+     except Exception as e: st.error(str(e))
+   except Exception as e: st.error(f"Could not read CSV: {e}")
+ with t2:
+  mode=st.radio("Dataset source",["Use saved dataset","Upload for this run"],horizontal=True,key="img_source_mode")
+  rawzip=None; fname=""
+  if mode=="Use saved dataset":
+   choices=[d for d in list_datasets(user) if d["file_type"]=="image_zip"]
+   if choices:
+    did=st.selectbox("Saved image ZIP",[d["id"] for d in choices],format_func=lambda x:next(f"#{d['id']} · {d['dataset_name']} · {d['disease_name']}" for d in choices if d["id"]==x),key="saved_zip_id")
+    saved=get_dataset(user,int(did)); rawzip=saved["payload"]; fname=saved["file_name"]
+   else: st.info("No saved image ZIP yet. Upload one in Dataset Library or choose Upload for this run.")
+  else:
+   z=st.file_uploader("ZIP with two labelled class folders",type=["zip"],key="imagetrain")
+   if z: rawzip=z.getvalue(); fname=z.name
+  if rawzip:
+   meta=next((d for d in list_datasets(user) if d["file_name"]==fname),None)
+   name=st.text_input("Disease / image task name",value=meta["disease_name"] if meta else Path(fname).stem,key="imgname")
+   steps=st.slider("Image VQC iterations",2,8,4,key="imgsteps")
+   if st.button("Extract features and train image models",type="primary",disabled=not name.strip(),key="train_img"):
+    try:
+     with st.spinner("Extracting image features and training…"):
+      bundle=train_from_image_zip(rawzip,steps); bundle["dataset_name"]=name
+      mid=save_model(user,bundle,name,"image",rawzip)
+      st.session_state.last_bundle=bundle; st.session_state.last_kind="image"; st.session_state.last_name=name
+      record_event(user,"training",name,"trained")
+     st.success(f"Image model saved as #{mid}.")
+    except Exception as e: st.error(str(e))
+ if st.session_state.get("last_kind") in ("tabular","image"):
+  results(st.session_state.last_bundle,"Latest training results")
 
 def detection_page(user):
  st.title("🩺 Disease Detection & Explainability"); models=list_artifacts(user)
@@ -317,10 +390,11 @@ def main():
  user=st.session_state.user["username"]
  with st.sidebar:
   st.markdown("## ⚛️ Hybrid Quantum Platform"); st.caption("Account: "+user)
-  page=st.radio("Navigation",["Dashboard","Data Collection","Preprocessing & Training","Disease Detection","Add New Disease","Analytics Dashboard","Feedback Loop","Quantum Hardware","Clinical Validation","Deep Learning Studio","Disease Knowledge RAG","Saved Models","Architecture"])
+  page=st.radio("Navigation",["Dashboard","Data Collection","Dataset Library","Preprocessing & Training","Disease Detection","Add New Disease","Analytics Dashboard","Feedback Loop","Quantum Hardware","Clinical Validation","Deep Learning Studio","Disease Knowledge RAG","Saved Models","Architecture"])
   if st.button("Sign out"): del st.session_state.user; st.rerun()
  if page=="Dashboard": dashboard(user)
  elif page=="Data Collection": data_page()
+ elif page=="Dataset Library": dataset_library_page(user)
  elif page=="Preprocessing & Training": training_page(user)
  elif page=="Disease Detection": detection_page(user)
  elif page=="Add New Disease": add_disease_page(user)
