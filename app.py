@@ -7,7 +7,8 @@ from utils.quantum_image import train_from_image_zip, predict_image
 from utils.quantum_hardware import run_ibm_hardware_circuit
 from utils.quantum_artifacts import save_artifact, list_artifacts, load_artifact, delete_artifact
 from utils.clinical_validation import evaluate_manifest
-from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases, record_event, get_events\nfrom utils.rag_engine import retrieve_disease_knowledge
+from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases, record_event, get_events
+from utils.rag_engine import retrieve_disease_knowledge
 
 st.set_page_config(page_title="Hybrid Quantum Machine Learning Platform for Early Disease Detection",page_icon="⚛️",layout="wide")
 st.markdown("""
