@@ -240,7 +240,12 @@ def render_quantum_platform(st, owner_id="session:demo", authenticated=False):
     with saved_tab:
         st.markdown("### Your saved models and datasets")
         if not authenticated:
-            st.info("Sign in with a persistent account to save and retrieve models across sessions. Demo mode keeps models only in the active session.")
+            st.info("Sign in with Google to save and retrieve models across sessions. Configure the Streamlit OIDC secrets on Render first; demo mode keeps models only in the active session.")
+            if st.button("Sign in to enable persistent model storage",key="quantum_signin"):
+                try:
+                    st.login()
+                except Exception as exc:
+                    st.error("Sign-in is not configured yet. Add the Google OIDC secrets described in docs/PERSISTENT_STORAGE.md. Details: "+str(exc)[:250])
         else:
             try:
                 artifacts=list_artifacts(owner_id)
