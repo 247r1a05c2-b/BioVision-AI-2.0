@@ -32,3 +32,25 @@ def test_private_disease_catalogue_and_password_auth(tmp_path,monkeypatch):
     add_disease("researcher_1","Test condition","Human","Description","Cough","Reviewed notes")
     assert list_diseases("researcher_1")[0]["name"]=="Test condition"
     assert list_diseases("another_user")==[]
+
+def test_account_scoped_rag_retrieves_only_matching_notes():
+    from utils.rag_engine import retrieve_disease_knowledge
+    diseases=[
+        {"name":"Leaf rust","category":"Plant","description":"fungal leaf disease","symptoms":"orange pustules on leaves","knowledge":"Remove infected leaves and consult an agronomist."},
+        {"name":"Canine cough","category":"Animal","description":"respiratory illness","symptoms":"dry cough","knowledge":"Veterinary assessment is recommended."}
+    ]
+    rows=retrieve_disease_knowledge("orange pustules on plant leaves",diseases)
+    assert rows
+    assert rows[0]["disease"]=="Leaf rust"
+    assert "agronomist" in rows[0]["retrieved_context"]
+
+def test_optional_deep_learning_module_imports_without_torch():
+    import utils.deep_learning as dl
+    assert callable(dl.train_resnet18_zip)
+    assert callable(dl.train_lstm_csv)
+    assert callable(dl.gradcam_resnet18)
+
+def test_artifact_store_uses_same_database_filename():
+    from utils import quantum_artifacts as artifacts
+    assert artifacts.DB_PATH.name=="platform.db"
+    assert store.DB_PATH.name=="platform.db"
