@@ -6,7 +6,7 @@ from pathlib import Path
 import joblib
 
 ROOT = Path(__file__).resolve().parents[1]
-DB_PATH = Path(os.getenv("BIOVISION_DATA_DIR", str(ROOT / "database"))).expanduser() / "biovision.db"
+DB_PATH = Path(os.getenv("PLATFORM_DATA_DIR", str(ROOT / "database"))).expanduser() / "platform.db"
 
 def _postgres():
     return bool(os.getenv("DATABASE_URL", "").strip())
