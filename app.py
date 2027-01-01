@@ -246,7 +246,7 @@ def deep_learning_page(user):
    try:
     from utils.deep_learning import train_resnet18_zip
     with st.spinner("Training ResNet18 from scratch; CPU training may take several minutes…"): model=train_resnet18_zip(z,epochs=epochs)
-    mid=save_artifact(user,z.name,"resnet18",model,{"history":model["history"],"counts":model["counts"],"architecture":model["architecture"]})
+    model["source_bytes"]=z.getvalue(); mid=save_artifact(user,z.name,"resnet18",model,{"history":model["history"],"counts":model["counts"],"architecture":model["architecture"]})
     record_event(user,"training",z.name,"ResNet18 trained")
     st.success(f"ResNet18 model saved as #{mid}."); st.line_chart(pd.DataFrame(model["history"]).set_index("epoch"))
     st.json({"classes":model["classes"],"counts":model["counts"],"device":model["device_used"],"architecture":model["architecture"]})
@@ -265,7 +265,7 @@ def deep_learning_page(user):
     try:
      from utils.deep_learning import train_lstm_csv
      with st.spinner("Training grouped-sequence LSTM…"): model=train_lstm_csv(df,target,group,timecol,features,epochs=epochs)
-     mid=save_artifact(user,f.name,"lstm",model,{"history":model["history"],"n_sequences":model["n_sequences"],"architecture":model["architecture"]})
+     model["source_bytes"]=f.getvalue(); mid=save_artifact(user,f.name,"lstm",model,{"history":model["history"],"n_sequences":model["n_sequences"],"architecture":model["architecture"]})
      record_event(user,"training",f.name,"LSTM trained")
      st.success(f"LSTM model saved as #{mid}."); st.line_chart(pd.DataFrame(model["history"]).set_index("epoch"))
      st.json({"classes":model["classes"],"sequences":model["n_sequences"],"architecture":model["architecture"]})
