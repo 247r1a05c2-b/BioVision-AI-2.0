@@ -16,3 +16,7 @@ reports/*.pdf
 logs/
 *.log
 \n# Local platform databases and model artefacts\ndatabase/\n*.joblib\n*.pkl\n
+# Large research datasets (store outside Git)
+datasets/raw/
+datasets/processed/
+*.zip
