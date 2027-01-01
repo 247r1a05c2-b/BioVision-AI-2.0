@@ -24,6 +24,7 @@ from utils.storage import (
 )
 from utils.voice import get_assistant, render_voice_controls
 from utils.quantum_platform import render_quantum_platform
+from utils.quantum_image import predict_image
 
 ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD_MB = int(os.getenv("BIOVISION_MAX_UPLOAD_MB", "15"))
@@ -389,7 +390,21 @@ elif page=="Image Analysis":
             if result and st.session_state.get("last_domain")!=domain:
                 result=None
         if result:
-            render_result(result,st.session_state.get("last_image",image),st.session_state.get("last_domain",domain),True)
+            active_image=st.session_state.get("last_image",image)
+            render_result(result,active_image,st.session_state.get("last_domain",domain),True)
+            quantum_bundle=st.session_state.get("biovision_quantum_image_bundle") or st.session_state.get("biovision_loaded_quantum_image_model")
+            with st.expander("Hybrid quantum analysis of this uploaded image"):
+                if quantum_bundle is None:
+                    st.info("First train an image model in Hybrid Quantum ML → Image → Quantum, or load one from Saved models. Then the same uploaded image can be evaluated here.")
+                else:
+                    try:
+                        quantum_result=predict_image(quantum_bundle,active_image)
+                        st.caption("Image-derived handcrafted RGB/texture features are passed through the trained classical, VQC and hybrid models. Scores are experimental and not calibrated disease probabilities.")
+                        st.write("Model's positive training class:",quantum_bundle["classes"][1])
+                        st.dataframe(pd.DataFrame([{"Model":k,"Score":v} for k,v in quantum_result["scores"].items()]),hide_index=True,use_container_width=True)
+                        st.json(quantum_result["features"])
+                    except Exception as exc:
+                        st.error("Hybrid image scoring failed: "+str(exc))
 
 elif page=="AI Assistant":
     st.markdown("### RAG + LLM guided assistant")
