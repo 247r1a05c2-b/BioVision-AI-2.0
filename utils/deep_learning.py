@@ -139,7 +139,8 @@ def train_lstm_csv(frame,target,group_column,time_column,feature_columns,epochs=
     if len(groups)<30: raise ValueError("Need at least 30 independent labelled sequences after grouping.")
     group_class_counts=np.bincount([label for _,label in groups],minlength=2)
     if group_class_counts.min()<15: raise ValueError("Need at least 15 independent recordings per class for the grouped LSTM training split.")
-    X=np.stack([x for x,_ in groups]); y=np.array([label for _,label in groups],dtype=np.int64)\n    rng=np.random.default_rng(42); tr=[]; va=[]
+    X=np.stack([x for x,_ in groups]); y=np.array([label for _,label in groups],dtype=np.int64)
+    rng=np.random.default_rng(42); tr=[]; va=[]
     for cls in (0,1):
         ids=np.flatnonzero(y==cls); rng.shuffle(ids); cut=max(1,int(len(ids)*.8)); tr.extend(ids[:cut].tolist()); va.extend(ids[cut:].tolist())
     tr=np.asarray(tr,dtype=int); va=np.asarray(va,dtype=int)
