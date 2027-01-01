@@ -46,13 +46,23 @@ def load_dataset(name):
 class QuantumClassifier:
     """Four-qubit variational classifier on PennyLane's classical simulator."""
     def __init__(self,steps=5,max_train_samples=48):
-        self.steps=max(1,min(int(steps),8)); self.dev=qml.device("default.qubit",wires=4)
+        self.steps=max(1,min(int(steps),8)); self.weights=None; self.max_train_samples=max_train_samples
+        self._build_circuit()
+    def _build_circuit(self):
+        self.dev=qml.device("default.qubit",wires=4)
         @qml.qnode(self.dev,interface="autograd")
         def circuit(x,w):
             qml.AngleEmbedding(x,wires=range(4),rotation="Y")
             qml.BasicEntanglerLayers(w,wires=range(4))
             return qml.expval(qml.PauliZ(0))
-        self.circuit=circuit; self.weights=None; self.max_train_samples=max_train_samples
+        self.circuit=circuit
+    def __getstate__(self):
+        state=self.__dict__.copy()
+        state.pop("dev",None); state.pop("circuit",None)
+        return state
+    def __setstate__(self,state):
+        self.__dict__.update(state)
+        self._build_circuit()
     def fit(self,X,y):
         X=np.asarray(X,dtype=float); y=np.asarray(y,dtype=int)
         if X.ndim!=2 or X.shape[1]!=4 or len(X)!=len(y) or len(y)<8 or len(np.unique(y))!=2:
