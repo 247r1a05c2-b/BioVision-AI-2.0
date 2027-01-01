@@ -61,3 +61,29 @@ def test_optional_llm_module_imports_without_api_key(monkeypatch):
     answer,status=generate_grounded_guidance("What is this?",[{"disease":"Example","category":"Plant","retrieved_context":"Example notes"}])
     assert answer is None
     assert "GEMINI_API_KEY" in status
+
+
+def test_dataset_store_roundtrip_and_account_isolation(tmp_path,monkeypatch):
+    from utils import dataset_store
+    monkeypatch.setattr(dataset_store,"DB_PATH",tmp_path/"platform.db")
+    dataset_id=dataset_store.save_dataset(
+        "researcher_1","Heart training CSV","Heart Disease","Human",
+        "heart.csv",b"age,target\\n45,0\\n52,1\\n"
+    )
+    rows=dataset_store.list_datasets("researcher_1")
+    assert len(rows)==1
+    assert rows[0]["id"]==dataset_id
+    saved=dataset_store.get_dataset("researcher_1",dataset_id)
+    assert saved["payload"]==b"age,target\\n45,0\\n52,1\\n"
+    assert dataset_store.list_datasets("another_user")==[]
+    assert dataset_store.delete_dataset("researcher_1",dataset_id)==1
+    assert dataset_store.list_datasets("researcher_1")==[]
+
+def test_dataset_store_rejects_unsupported_and_oversized_files(tmp_path,monkeypatch):
+    from utils import dataset_store
+    monkeypatch.setattr(dataset_store,"DB_PATH",tmp_path/"platform.db")
+    import pytest
+    with pytest.raises(ValueError):
+        dataset_store.save_dataset("user","bad","Disease","Human","data.exe",b"abc")
+    with pytest.raises(ValueError):
+        dataset_store.save_dataset("user","large","Disease","Human","data.csv",b"x"*(dataset_store.MAX_DATASET_BYTES+1))
