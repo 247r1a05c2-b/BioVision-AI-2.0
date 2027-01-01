@@ -68,13 +68,13 @@ def test_dataset_store_roundtrip_and_account_isolation(tmp_path,monkeypatch):
     monkeypatch.setattr(dataset_store,"DB_PATH",tmp_path/"platform.db")
     dataset_id=dataset_store.save_dataset(
         "researcher_1","Heart training CSV","Heart Disease","Human",
-        "heart.csv",b"age,target\\n45,0\\n52,1\\n"
+        "heart.csv",b"age,target\n45,0\n52,1\n"
     )
     rows=dataset_store.list_datasets("researcher_1")
     assert len(rows)==1
     assert rows[0]["id"]==dataset_id
     saved=dataset_store.get_dataset("researcher_1",dataset_id)
-    assert saved["payload"]==b"age,target\\n45,0\\n52,1\\n"
+    assert saved["payload"]==b"age,target\n45,0\n52,1\n"
     assert dataset_store.list_datasets("another_user")==[]
     assert dataset_store.delete_dataset("researcher_1",dataset_id)==1
     assert dataset_store.list_datasets("researcher_1")==[]
