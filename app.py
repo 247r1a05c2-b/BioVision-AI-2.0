@@ -9,7 +9,7 @@ from utils.quantum_artifacts import save_artifact, list_artifacts, load_artifact
 from utils.clinical_validation import evaluate_manifest
 from utils.platform_store import init_store, register, authenticate, add_disease, list_diseases, record_event, get_events
 
-st.set_page_config(page_title="Hybrid Quantum Disease Detection Platform",page_icon="⚛️",layout="wide")
+st.set_page_config(page_title="Hybrid Quantum Machine Learning Platform for Early Disease Detection",page_icon="⚛️",layout="wide")
 st.markdown("""
 <style>
 .stApp{background:linear-gradient(145deg,#071629,#0b2038 55%,#102d3c);color:#edf6ff}
@@ -23,6 +23,7 @@ def banner():
  st.markdown('<div class="hero"><h1>⚛️ Hybrid Quantum Machine Learning Platform</h1><h2 style="color:#f7dc58">for Early Disease Detection</h2><p>MedTech · BioTech · HealthTech · AI/ML · Healthcare & BioTech</p><p>Smarter Detection. Healthier Tomorrow.</p></div>',unsafe_allow_html=True)
 
 def auth_page():
+ banner()
  st.title("Platform access")
  a,b=st.tabs(["Sign in","Create account"])
  with a:
