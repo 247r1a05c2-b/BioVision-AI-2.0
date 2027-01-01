@@ -255,6 +255,8 @@ def render_quantum_platform(st, owner_id="session:demo", authenticated=False):
                     ids=[a["id"] for a in artifacts]
                     selected_id=st.selectbox("Load saved model",ids,key="saved_quantum_model_id")
                     artifact=load_artifact(owner_id,int(selected_id))
+                    if artifact["kind"]=="image":
+                        st.session_state["biovision_loaded_quantum_image_model"]=artifact
                     st.success(f"Loaded {artifact['name']} · {artifact['kind']} model.")
                     if artifact["kind"]=="image":
                         from PIL import Image
